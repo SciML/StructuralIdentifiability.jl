@@ -5,6 +5,10 @@ on:
     branches: [master]
     paths-ignore: ['docs/**']
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-benchmark:
     runs-on: ${{ matrix.os }}
