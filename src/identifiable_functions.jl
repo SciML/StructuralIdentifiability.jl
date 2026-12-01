@@ -24,9 +24,10 @@ This function takes the following optional arguments:
   is `0.99`.
 - `cmp`: A comparator for rational functions. For two rational functions `f1`
     and `f2`, `cmp(f1, f2)` should be `true` if `f1` is simpler than `f2`.
-    By default, `StructuralIdentifiability.default_cmp(ode)` is used.
+    By default, `StructuralIdentifiability.cmp_default(ode)` is used.
 - `seed`: The rng seed. Default value is `42`.
 - `loglevel` - the minimal level of log messages to display (`Logging.Info` by default)
+- `output_saturation` - if the output saturation should be applied to models with inputs (`true` by default)
 
 ## Example
 
@@ -55,7 +56,8 @@ function find_identifiable_functions(
         simplify = :standard,
         rational_interpolator = :VanDerHoevenLecerf,
         loglevel = Logging.Info,
-        cmp = default_cmp(ode),
+        cmp = cmp_default(ode),
+        output_saturation = true,
     ) where {T <: MPolyRingElem{QQFieldElem}}
     restart_logging(loglevel = loglevel)
     reset_timings()
@@ -69,6 +71,7 @@ function find_identifiable_functions(
                 simplify = simplify,
                 rational_interpolator = rational_interpolator,
                 cmp = cmp,
+                output_saturation = output_saturation,
             )
         else
             id_funcs = _find_identifiable_functions_kic(
@@ -79,6 +82,7 @@ function find_identifiable_functions(
                 simplify = simplify,
                 rational_interpolator = rational_interpolator,
                 cmp = cmp,
+                output_saturation = output_saturation,
             )
             # renaming variables from `x(t)` to `x(0)`
             return replace_with_ic(ode, id_funcs)
@@ -93,7 +97,8 @@ function _find_identifiable_functions(
         with_states = false,
         simplify = :standard,
         rational_interpolator = :VanDerHoevenLecerf,
-        cmp = default_cmp(ode),
+        cmp = cmp_default(ode),
+        output_saturation = true,
     ) where {T <: MPolyRingElem{QQFieldElem}}
     Random.seed!(seed)
     @assert simplify in (:standard, :weak, :strong, :absent)
@@ -109,20 +114,24 @@ function _find_identifiable_functions(
         return id_funcs
     end
     half_p = 0.5 + prob_threshold / 2
-    id_funcs, bring = initial_identifiable_functions(
+    id_funcs = initial_identifiable_functions(
         ode,
         prob_threshold = half_p,
-        with_states = with_states,
+        with_states = with_states ? :yes : :no,
         rational_interpolator = rational_interpolator,
         cmp = cmp,
+        output_saturation = output_saturation,
     )
+
+    bring = parent(ode)
+    id_funcs = [parent_ring_change(f, bring) for f in id_funcs]
+
     # If simplification is needed
     if simplify !== :absent
         if isempty(id_funcs)
-            bring = parent(ode)
             id_funcs = [one(bring)]
         end
-        id_funcs_fracs = simplified_generating_set(
+        id_funcs = simplified_generating_set(
             RationalFunctionField(id_funcs),
             prob_threshold = half_p,
             seed = seed,
@@ -130,13 +139,10 @@ function _find_identifiable_functions(
             rational_interpolator = rational_interpolator,
             cmp = cmp,
         )
-    else
-        id_funcs_fracs = RationalFunctionFields.dennums_to_fractions(id_funcs)
     end
-    id_funcs_fracs = [parent_ring_change(f, parent(ode)) for f in id_funcs_fracs]
     _runtime_logger[:id_total] = (time_ns() - runtime_start) / 1.0e9
-    _runtime_logger[:are_id_funcs_polynomial] = all(isone ∘ denominator, id_funcs_fracs)
+    _runtime_logger[:are_id_funcs_polynomial] = all(isone ∘ denominator, id_funcs)
     @info "The search for identifiable functions concluded in $(_runtime_logger[:id_total]) seconds"
 
-    return id_funcs_fracs
+    return id_funcs
 end

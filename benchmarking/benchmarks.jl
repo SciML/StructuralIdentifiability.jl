@@ -858,6 +858,7 @@ benchmarks = Dict(
             y1(t) = q7(t)
         ),
     ),
+    # Curious: a model where IO-projections generate a non-prime ideal
     :LeukaemiaLeon2021 => Dict(
         # https://github.com/Xabo-RB/Local-Global-Models/blob/main/Models/Immunology/LeukaemiaLeon2021.jl
         :name => "LeukaemiaLeon2021",
@@ -1278,9 +1279,9 @@ benchmarks = Dict(
             y(t) = D(t)
         )
     ),
-    # equations (1) - (5) from https://doi.org/10.3389/fimmu.2020.01376
     :TranAlRadhawi => Dict(
         :name => "Chemotherapy model",
+        :cite => "\\cite[Eqs. (1)-(5)]{Tran2020}",
         :ode => @ODEmodel(
             C'(t) = u(t) - k1 * C(t) / (k2 + C(t)),
             T'(t) = ka * T(t) - kb * C(t) * T(t) / (kc + T(t)) - kd * T(t) * I(t),
@@ -1289,12 +1290,52 @@ benchmarks = Dict(
             Y'(t) = I(t) / (1 + C(t) * kl_inv) - km * Y(t) * C(t),
             y(t) = T(t)
         )
+    ),
+    :Weckel => Dict(
+        :name => "GPCR signaling",
+        :cite => "\\cite[Eq. (22)]{Weckel2026}",
+        :ode => @ODEmodel(
+            R1'(t) = koff * (-(1 / KD) * u1(t) * R1(t) + LR1(t) + kr31_norm * LR3(t) + kr21_norm * LR2(t)),
+            LR1'(t) = koff * ((1 / KD) * u1(t) * R1(t) - LR1(t) - klr12_norm * LR1(t) - klr13_norm * LR1(t) - kdes1_norm * LR1(t)),
+            LR2'(t) = koff * (klr12_norm * LR1(t) - kr23_norm * LR2(t) - kr21_norm * LR2(t)),
+            LR3'(t) = koff * (kr23_norm * LR2(t) - kr31_norm * LR3(t) - kdes3_norm * LR3(t) + klr13_norm * LR1(t)),
+            cAMP1'(t) = koff * kmoins_norm * (lambda_tot * lambda_1 * (1 - lambda_3) * LR1(t) - cAMP1(t)),
+            cAMP2'(t) = koff * kmoins_norm * (lambda_tot * (1 - lambda_1) * (1 - lambda_3) * LR2(t) - cAMP2(t)),
+            cAMP3'(t) = koff * kmoins_norm * (lambda_tot * lambda_3 * LR3(t) - cAMP3(t)),
+
+            R1p'(t) = -koff * ((1 / KD) * u1(t) * R1p(t) + LR1p(t) + kr31_norm * LR3p(t) + kr21_norm * LR2p(t)),
+            LR1p'(t) = koff * ((1 / KD) * u1(t) * R1p(t) - LR1p(t) - kdes1_norm * LR1p(t) - ps2 * klr12_norm * LR1p(t) - ps2 * klr13_norm * LR1p(t)),
+            LR2p'(t) = koff * (ps2 * klr12_norm * LR1p(t) - kr23_norm * LR2p(t) - kr21_norm * LR2p(t)),
+            LR3p'(t) = koff * (kr23_norm * LR2p(t) - kr31_norm * LR3p(t) - kdes3_norm * LR3p(t) + klr13_norm * ps2 * LR1p(t)),
+            cAMP1p'(t) = koff * kmoins_norm * (lambda_tot * lambda_1 * (1 - lambda_3) * LR1p(t) - cAMP1p(t)),
+            cAMP2p'(t) = koff * kmoins_norm * (lambda_tot * (1 - lambda_1) * (1 - lambda_3) * LR2p(t) - cAMP2p(t)),
+            cAMP3p'(t) = koff * kmoins_norm * (lambda_tot * lambda_3 * LR3p(t) - cAMP3p(t)),
+
+
+            y1(t) = cAMP1(t) + cAMP2(t) + cAMP3(t),
+            y2(t) = alpha_2 * (R1(t) + LR1(t) - 1),
+            y3(t) = alpha_3 * LR3(t),
+            y4(t) = cAMP1p(t) + cAMP2p(t) + cAMP3p(t),
+            y5(t) = alpha_2 * (R1p(t) + LR1p(t) - 1),
+            y6(t) = alpha_3 * LR3p(t),
+        )
+    ),
+    :LF => Dict(
+        :name => "LF, drug kinetics",
+        :cite => "https://github.com/SciML/StructuralIdentifiability.jl/issues/132",
+        :ode => @ODEmodel(
+            Complex'(t) = 1 / C * (((2 * kon * free_receptor(t) * Drug(t) - koff * Complex(t)) * C) - (ke_Complex * Complex(t) * C) - ((kon_2 * free_receptor(t) * Complex(t) - 2 * koff * Complex_2(t)) * C)),
+            Complex_2'(t) = 1 / C * (((kon_2 * free_receptor(t) * Complex(t) - 2 * koff * Complex_2(t)) * C) - (ke_Complex_2 * Complex_2(t) * C)),
+            Drug'(t) = 1 / C * (-(ke_Drug * Drug(t) * C) - ((2 * kon * free_receptor(t) * Drug(t) - koff * Complex(t)) * C) + (45 / 100 * ka * Drug_SC(t))),
+            free_receptor'(t) = 1 / C * (-((2 * kon * free_receptor(t) * Drug(t) - koff * Complex(t)) * C) + (66 / 2500 * C) - (kdeg_free_receptor * free_receptor(t) * C) - ((kon_2 * free_receptor(t) * Complex(t) - 2 * koff * Complex_2(t)) * C)),
+            Drug_SC'(t) = -(45 / 100 * ka * Drug_SC(t)) - ((1 - 45 / 100) * ka * Drug_SC(t)) + u_SC(t),
+            y1(t) = Drug(t),                                   # output free Drug
+            y2(t) = free_receptor(t) + Complex(t) + 2 * Complex_2(t)      # output total receptor
+        ),
     )
 )
 
-# the NFkB example
-
-ode = @ODEmodel(
+nfkb = @ODEmodel(
     x1'(t) = k_prod - k_deg * x1(t) - k1 * x1(t) * u(t),
     x2'(t) =
         -k3 * x2(t) - k_deg * x2(t) - a2 * x2(t) * x10(t) + t1 * x4(t) -
@@ -1326,8 +1367,8 @@ ode = @ODEmodel(
 
 QQ = StructuralIdentifiability.Nemo.QQ
 
-ode = set_parameter_values(
-    ode,
+nfkb_spec = set_parameter_values(
+    nfkb,
     Dict(
         a1 => QQ(1, 2),
         a2 => QQ(1, 5),
@@ -1348,9 +1389,16 @@ ode = set_parameter_values(
     ),
 )
 
-benchmarks[:NFkB] = Dict(
-    :name => "NFkB",
+benchmarks[:NFkB_full] = Dict(
+    :name => "NFkB full",
     :cite => "\\cite[Eq (9)-(23)]{Lipniacki2004}",
-    :ode => ode,
+    :ode => nfkb,
+    :skip => false
+)
+
+benchmarks[:NFkB] = Dict(
+    :name => "NFkB specialized",
+    :cite => "\\cite[Eq (9)-(23)]{Lipniacki2004} with some parameters specialized to tabular values",
+    :ode => nfkb_spec,
     :skip => false
 )
