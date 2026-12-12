@@ -96,6 +96,13 @@ The function returns a list of identifiable functions
 
     id_funcs = extract_identifiable_parameters(io_equations, ode)
 
+    # The coefficients already live in the parameter ring. Adding unused states
+    # increases the primes used to encode exponents in ParamPunPam, which can
+    # exceed the 32-bit field order even for degree seven (SLIQR).
+    if with_states == :no
+        return Vector{Generic.FracFieldElem{T}}(id_funcs)
+    end
+
     add_states = (with_states == :yes) || (with_states == :maybe && !is_prime)
 
     if add_states && !isempty(ode.parameters)

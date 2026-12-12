@@ -30,7 +30,10 @@ import Groebner
     rff = RationalFunctionField(id_funcs)
 
     # Part 1: mod p and specialized
-    p = Nemo.Native.GF(2^62 + 135)
+    # Keep the same prime on i686, where computing the power in Int gives zero.
+    prime = Sys.WORD_SIZE == 32 ? Nemo.ZZ(2)^62 + 135 : 2^62 + 135
+    p = Nemo.Native.GF(prime)
+    @test characteristic(p) == Int64(2)^62 + 135
     StructuralIdentifiability.ParamPunPam.reduce_mod_p!(rff.oms, p)
     point = rand(
         p,

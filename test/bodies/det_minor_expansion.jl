@@ -21,6 +21,12 @@ if GROUP == "All" || GROUP == "Core"
         _, factors = StructuralIdentifiability.simplify_matrix(entries)
         @test first(factors) == shared
 
+        # A common factor may have different multiplicities in the two inputs.
+        @test StructuralIdentifiability.elimination_gcd(
+            (x + y)^2 * (z + 1), (x + y)^3 * (z - 1)
+        ) == (x + y)^2
+        @test isone(StructuralIdentifiability.elimination_gcd(x + y, x + z))
+
         primitive = a * z + b
         monic(p) = divexact(p, leading_coefficient(p))
         @test Set(monic.(StructuralIdentifiability.fast_factor(shared * primitive))) ==

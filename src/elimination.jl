@@ -174,7 +174,21 @@ elimination_gcd(a, b) = gcd(a, b)
         if length(a) > length(b)
             a, b = b, a
         end
-        length(a) <= 1 && return gcd(a, b)
+        candidate = gcd(a, b)
+        length(a) <= 1 && return candidate
+
+        # A degree-preserving line preserves the degree of every factor.
+        # The univariate gcd therefore bounds the true gcd degree from above.
+        # A common divisor attaining that bound needs no full factorization.
+        _, t = Nemo.polynomial_ring(base_ring(a), "t")
+        rng = Random.Xoshiro(42)
+        line = [rand(rng, 1:101) * t + rand(rng, 1:101) for _ in symbols(parent(a))]
+        u, v = evaluate(a, line), evaluate(b, line)
+        if degree(u) == total_degree(a) && degree(v) == total_degree(b) &&
+                degree(gcd(u, v)) == total_degree(candidate) &&
+                first(divides(a, candidate)) && first(divides(b, candidate))
+            return candidate
+        end
 
         common = one(parent(a))
         for (factor, multiplicity) in Nemo.factor(a)

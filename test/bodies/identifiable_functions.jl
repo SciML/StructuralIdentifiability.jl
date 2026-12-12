@@ -225,6 +225,16 @@ ode = StructuralIdentifiability.@ODEmodel(
 ident_funcs = [a * g + e * g * s - g * s, b, a + g, a * e * g, s, Ninv]
 push!(test_cases, (ode = ode, ident_funcs = ident_funcs))
 
+@testset "SLIQR parameter interpolation" begin
+    raw = StructuralIdentifiability.initial_identifiable_functions(
+        ode, prob_threshold = 0.995, with_states = :no
+    )
+    ring = parent(numerator(first(raw)))
+    @test Set(string.(gens(ring))) == Set(string.(ode.parameters))
+    unsimplified = find_identifiable_functions(ode, simplify = :absent)
+    @test Set(unsimplified) == Set(parent_ring_change(f, parent(ode)) for f in raw)
+end
+
 # St.
 # Regression test:
 # Failed before, as the degrees of Groebner basis were too large
@@ -1217,6 +1227,15 @@ end
     cmp1 = (f, g) -> begin
         return length(string(f)) < length(string(g))
     end
+
+    comparison_rings = Set()
+    cmp_ode = (f, g) -> begin
+        push!(comparison_rings, parent(numerator(f)), parent(numerator(g)))
+        return cmp1(f, g)
+    end
+    params_only = find_identifiable_functions(ode, cmp = cmp_ode)
+    @test comparison_rings == Set([parent(ode)])
+    @test issorted(params_only, lt = cmp1)
 
     cmp2 = StructuralIdentifiability.cmp_lie(
         ode, RationalFunctionFields.rational_function_cmp

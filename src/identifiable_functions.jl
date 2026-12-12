@@ -124,21 +124,30 @@ function _find_identifiable_functions(
     )
 
     bring = parent(ode)
-    id_funcs = [parent_ring_change(f, bring) for f in id_funcs]
+    to_ode(f) = parent_ring_change(f, bring)
+    if with_states
+        id_funcs = map(to_ode, id_funcs)
+    end
 
     # If simplification is needed
     if simplify !== :absent
         if isempty(id_funcs)
             id_funcs = [one(bring)]
         end
+        # Keep the comparator's arguments in the caller's ring even when the
+        # interpolation itself only needs the parameters.
+        compare = with_states ? cmp : (f, g) -> cmp(to_ode(f), to_ode(g))
         id_funcs = simplified_generating_set(
             RationalFunctionField(id_funcs),
             prob_threshold = half_p,
             seed = seed,
             simplify = simplify,
             rational_interpolator = rational_interpolator,
-            cmp = cmp,
+            cmp = compare,
         )
+    end
+    if !with_states
+        id_funcs = map(to_ode, id_funcs)
     end
     _runtime_logger[:id_total] = (time_ns() - runtime_start) / 1.0e9
     _runtime_logger[:are_id_funcs_polynomial] = all(isone ∘ denominator, id_funcs)
