@@ -101,8 +101,8 @@ The function returns a list of identifiable functions
     if add_states && !isempty(ode.parameters)
         @debug "Generators of identifiable functions involve states or the ideal of IO-projections is not prime, the parameter-only part is getting simplified"
         _runtime_logger[:check_time] =
-            @elapsed id_funcs = simplified_generating_set(
-            RationalFunctionField(id_funcs),
+            @elapsed id_funcs = simplify_generators(
+            id_funcs,
             prob_threshold = prob_threshold,
             seed = 42,
             simplify = :standard,
