@@ -1257,5 +1257,20 @@ end
     @test issorted(with_cmp3, lt = cmp3)
 end
 
+@testset "Identifiable functions with many unrelated variables" begin
+    # Over the whole ring, interpolating a^13 needs a field larger than 37^13 > 2^64,
+    # since `a` is the 12th variable and 37 is the 12th prime.
+    ode = @ODEmodel(
+        z1'(t) = z1(t), z2'(t) = z2(t), z3'(t) = z3(t),
+        z4'(t) = z4(t), z5'(t) = z5(t), z6'(t) = z6(t),
+        z7'(t) = z7(t), z8'(t) = z8(t), z9'(t) = z9(t),
+        x'(t) = a^13 * x(t),
+        y(t) = x(t)
+    )
+    funcs = find_identifiable_functions(ode)
+    @test funcs == [a^13 // one(a)]
+    @test parent(numerator(only(funcs))) == parent(ode)
+end
+
 # restoring the default
 StructuralIdentifiability.RationalFunctionFields.SAT_FACTORIZATION_DEFAULT = :none

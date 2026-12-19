@@ -47,6 +47,7 @@ using Nemo:
     monomial,
     ncols,
     nrows,
+    nvars,
     poly,
     polynomial_ring,
     power_series_ring,

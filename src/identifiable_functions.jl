@@ -131,8 +131,8 @@ function _find_identifiable_functions(
         if isempty(id_funcs)
             id_funcs = [one(bring)]
         end
-        id_funcs = simplified_generating_set(
-            RationalFunctionField(id_funcs),
+        id_funcs = simplify_generators(
+            id_funcs,
             prob_threshold = half_p,
             seed = seed,
             simplify = simplify,
