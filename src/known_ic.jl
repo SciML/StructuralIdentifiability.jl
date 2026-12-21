@@ -55,8 +55,8 @@ function _find_identifiable_functions_kic(
     id_funcs = vcat(id_funcs_general, [f // one(parent(ode)) for f in known_ic])
 
     if (simplify != :absent)
-        id_funcs = simplify_generators(
-            id_funcs,
+        id_funcs = simplified_generating_set(
+            RationalFunctionField(id_funcs),
             prob_threshold = half_p,
             seed = seed,
             simplify = simplify,
