@@ -2,8 +2,7 @@ module StructuralIdentifiability
 
 # General purpose packages
 import Combinatorics
-import DataStructures
-using DataStructures: OrderedDict
+using OrderedCollections: OrderedDict
 import IterTools
 import LinearAlgebra
 using LinearAlgebra: rank

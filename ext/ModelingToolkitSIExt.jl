@@ -2,8 +2,7 @@ module ModelingToolkitSIExt
 
 import AbstractAlgebra
 using AbstractAlgebra: Generic
-import DataStructures
-using DataStructures: OrderedDict
+using OrderedCollections: OrderedDict
 import Logging
 using Logging: with_logger
 import ModelingToolkitBase

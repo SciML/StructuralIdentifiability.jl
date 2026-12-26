@@ -5,7 +5,7 @@ using TestSetExtensions
 using SpecialFunctions
 using Groebner: quotient_basis
 
-using StructuralIdentifiability.DataStructures
+using StructuralIdentifiability: OrderedDict
 using StructuralIdentifiability.Nemo
 using StructuralIdentifiability.RationalFunctionFields
 using StructuralIdentifiability.RationalFunctionFields:
