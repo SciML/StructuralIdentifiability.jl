@@ -59,8 +59,6 @@ using Nemo:
     vars
 import ParamPunPam
 ParamPunPam.enable_progressbar(false)
-import PrecompileTools
-using PrecompileTools: @setup_workload
 import RationalFunctionFields
 using RationalFunctionFields:
     RationalFunctionField,
