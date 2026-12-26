@@ -159,7 +159,7 @@ If the type is `:ME`, states are not allowed to appear in the `funcs_to_check`.
 """
 function assess_local_identifiability(
         ode::ODE{P};
-        funcs_to_check::Array{<:Any, 1} = Array{Any, 1}(),
+        funcs_to_check::Array{<:Any, 1} = P[],
         prob_threshold::Float64 = 0.99,
         type = :SE,
         trbasis = nothing,
@@ -180,7 +180,7 @@ end
 
 function _assess_local_identifiability(
         ode::ODE{P};
-        funcs_to_check::Array{<:Any, 1} = Array{Any, 1}(),
+        funcs_to_check::Array{<:Any, 1} = P[],
         prob_threshold::Float64 = 0.99,
         type = :SE,
         trbasis = nothing,
