@@ -2,8 +2,7 @@ module StructuralIdentifiability
 
 # General purpose packages
 import Combinatorics
-import DataStructures
-using DataStructures: OrderedDict
+using OrderedCollections: OrderedDict
 import IterTools
 import LinearAlgebra
 using LinearAlgebra: rank
@@ -60,8 +59,6 @@ using Nemo:
     vars
 import ParamPunPam
 ParamPunPam.enable_progressbar(false)
-import PrecompileTools
-using PrecompileTools: @setup_workload
 import RationalFunctionFields
 using RationalFunctionFields:
     RationalFunctionField,
@@ -163,15 +160,15 @@ The function returns an (ordered) dictionary from the functions to check to thei
 """
 function assess_identifiability(
         ode::ODE{P};
-        funcs_to_check = Vector(),
-        known_ic::Vector{<:ExtendedFraction{P}} = Vector{ExtendedFraction{P}}(),
+        funcs_to_check = P[],
+        known_ic::Union{Nothing, Vector{<:ExtendedFraction{P}}} = nothing,
         prob_threshold::Float64 = 0.99,
         loglevel = Logging.Info,
     ) where {P <: MPolyRingElem{QQFieldElem}}
     restart_logging(loglevel = loglevel)
     reset_timings()
     return with_logger(_si_logger[]) do
-        if isempty(known_ic)
+        if isnothing(known_ic) || isempty(known_ic)
             return _assess_identifiability(
                 ode,
                 funcs_to_check = funcs_to_check,
@@ -193,7 +190,7 @@ end
 
 function _assess_identifiability(
         ode::ODE{P};
-        funcs_to_check = Vector(),
+        funcs_to_check = P[],
         prob_threshold::Float64 = 0.99,
     ) where {P <: MPolyRingElem{QQFieldElem}}
     p_glob = 1 - (1 - prob_threshold) * 0.9
@@ -216,13 +213,7 @@ function _assess_identifiability(
     @debug "Trasncendence basis to be specialized is $trbasis"
     _runtime_logger[:loc_time] = runtime
 
-    loc_id = [local_result[each] for each in funcs_to_check]
-    locally_identifiable = Array{Any, 1}()
-    for (loc, f) in zip(loc_id, funcs_to_check)
-        if loc
-            push!(locally_identifiable, f)
-        end
-    end
+    locally_identifiable = [f for f in funcs_to_check if local_result[f]]
 
     @info "Assessing global identifiability"
     if all([is_parametric(f, ode) for f in locally_identifiable])
