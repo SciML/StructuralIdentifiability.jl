@@ -87,21 +87,6 @@ function homogenize(fs)
     return Fs
 end
 
-function dehomogenize(Fs)
-    ring = parent(Fs[1])
-    newring, dehom_vars = polynomial_ring(
-        base_ring(ring),
-        map(string, gens(ring)[2:end]),
-        internal_ordering = internal_ordering(ring),
-    )
-    fs = empty(Fs)
-    for F in Fs
-        f = evaluate(F, vcat(one(newring), dehom_vars))
-        push!(fs, f)
-    end
-    return fs
-end
-
 # ------------------------------------------------------------------------------
 
 """
