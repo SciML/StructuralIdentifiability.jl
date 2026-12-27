@@ -33,25 +33,37 @@ function monomial_compress(io_equation, params::Array{<:MPolyRingElem, 1})
     # Use typed arrays instead of Array{Any, 1}
     P = eltype(coeffs)
     T = eltype(termlist)
-    echelon_form = Vector{Tuple{P, T}}()
-    sizehint!(echelon_form, length(coeffs))
+    if isempty(coeffs)
+        return (P[], T[])
+    end
+    C = typeof(inv(leading_coefficient(first(coeffs))))
+    basis_cs = Vector{P}()
+    basis_ps = Vector{T}()
+    basis_inv_lcs = Vector{C}()
+    sizehint!(basis_cs, length(coeffs))
+    sizehint!(basis_ps, length(coeffs))
+    sizehint!(basis_inv_lcs, length(coeffs))
+    pivot_to_idx = Dict{Vector{Int}, Int}()
+    sizehint!(pivot_to_idx, length(coeffs))
+
     for (c, p) in zip(coeffs, termlist)
-        for i in 1:length(echelon_form)
-            basis_c = echelon_form[i][1]
-            lm = leading_monomial(basis_c)
-            coef = coeff(c, lm) // leading_coefficient(basis_c)
-            if coef != 0
-                c = c - coef * basis_c
-                echelon_form[i] = (echelon_form[i][1], echelon_form[i][2] + coef * p)
+        while !iszero(c)
+            ev = AbstractAlgebra.leading_exponent_vector(c)
+            idx = get(pivot_to_idx, ev, 0)
+            if idx == 0
+                push!(basis_cs, c)
+                push!(basis_ps, p)
+                push!(basis_inv_lcs, inv(leading_coefficient(c)))
+                pivot_to_idx[ev] = length(basis_cs)
+                break
             end
-        end
-        if c != 0
-            push!(echelon_form, (c, p))
+            coef = leading_coefficient(c) * basis_inv_lcs[idx]
+            c = c - coef * basis_cs[idx]
+            basis_ps[idx] = basis_ps[idx] + coef * p
         end
     end
 
-    result = ([a[1] for a in echelon_form], [a[2] for a in echelon_form])
-    return result
+    return (basis_cs, basis_ps)
 end
 
 #----------------------------------------------------------------------------------------------------
@@ -84,6 +96,40 @@ function Base.push!(t::ExpVectTrie, vect::Vector{Int}; index = length(vect))
     return nothing
 end
 
+function _get_max_below!(
+        best_below::Vector{Int},
+        cur_below::Vector{Int},
+        t::ExpVectTrie,
+        vect::Vector{Int},
+        index::Int,
+        cur_diff::Int,
+        min_diff::Int,
+        stop_at::Int,
+    )
+    if t.depth == 0
+        if cur_diff < min_diff
+            copyto!(best_below, cur_below)
+            return cur_diff
+        end
+        return min_diff
+    end
+    v = vect[index]
+    for (k, sub) in t.subtries
+        last_diff = v - k
+        if 0 <= last_diff && cur_diff + last_diff < min_diff
+            cur_below[index] = k
+            min_diff = _get_max_below!(
+                best_below, cur_below, sub, vect, index - 1,
+                cur_diff + last_diff, min_diff, stop_at
+            )
+            if min_diff <= stop_at
+                return min_diff
+            end
+        end
+    end
+    return min_diff
+end
+
 """
     get_max_below(t, vect)
 
@@ -96,21 +142,15 @@ Output:
 """
 function get_max_below(t::ExpVectTrie, vect::Vector{Int}; index = length(vect))
     if t.depth == 0
-        return (0, [])
+        return (0, Int[])
     end
-    min_diff, best_below = nothing, nothing
-    for k in keys(t.subtries)
-        last_diff = vect[index] - k
-        if last_diff >= 0
-            cur_diff, cur_below = get_max_below(t.subtries[k], vect, index = index - 1)
-            if !isnothing(cur_diff)
-                if isnothing(min_diff) || min_diff > cur_diff + last_diff
-                    min_diff = cur_diff + last_diff
-                    push!(cur_below, k)
-                    best_below = cur_below
-                end
-            end
-        end
+    best_below = Vector{Int}(undef, index)
+    cur_below = Vector{Int}(undef, index)
+    min_diff = _get_max_below!(
+        best_below, cur_below, t, vect, index, 0, typemax(Int), 0
+    )
+    if min_diff == typemax(Int)
+        return (nothing, nothing)
     end
     return (min_diff, best_below)
 end
@@ -143,39 +183,91 @@ function massive_eval(polys, eval_dict)
         end
     end
 
-    cache = Dict{Vector{Int}, typeof(one(R))}()
-    cache[[0 for i in 1:n]] = one(R)
+    PS = typeof(one(R))
+    cache = Dict{Vector{Int}, PS}()
+    sizehint!(cache, length(monomials) + n + 1)
+    zero_exp = zeros(Int, n)
+    cache[zero_exp] = one(R)
     cached_monoms = ExpVectTrie(n)
-    push!(cached_monoms, [0 for _ in 1:n])
+    push!(cached_monoms, zero_exp)
 
     for i in 1:n
-        var_exp = [(i != j) ? 0 : 1 for j in 1:n]
+        var_exp = zeros(Int, n)
+        var_exp[i] = 1
         cache[var_exp] = point[i]
         push!(cached_monoms, var_exp)
     end
 
+    best_below = Vector{Int}(undef, n)
+    cur_below = Vector{Int}(undef, n)
+    remaining = Vector{Int}(undef, n)
+    computed = Vector{Int}(undef, n)
+
     for exp in sort!(collect(monomials), by = sum)
         if !haskey(cache, exp)
-            monom_val = one(R)
-            computed = [0 for i in 1:n]
-            while sum(exp) > 0
-                _, below = get_max_below(cached_monoms, exp)
-                monom_val = monom_val * cache[below]
-                exp = exp .- below
-                computed = computed .+ below
-                cache[computed] = monom_val
-                push!(cached_monoms, computed)
+            copyto!(remaining, exp)
+            fill!(computed, 0)
+            rem_sum = sum(remaining)
+            first_step = true
+            local monom_val::PS
+            while rem_sum > 0
+                if first_step
+                    d = _get_max_below!(
+                        best_below, cur_below, cached_monoms, remaining, n, 0, typemax(Int), 1
+                    )
+                    monom_val = cache[best_below]
+                    first_step = false
+                    @inbounds for j in 1:n
+                        b = best_below[j]
+                        remaining[j] -= b
+                        computed[j] += b
+                    end
+                    rem_sum = d
+                else
+                    cached_rem = get(cache, remaining, nothing)
+                    if !isnothing(cached_rem)
+                        monom_val = monom_val * cached_rem
+                        key = copy(exp)
+                        cache[key] = monom_val
+                        push!(cached_monoms, key)
+                        break
+                    end
+                    d = _get_max_below!(
+                        best_below, cur_below, cached_monoms, remaining, n, 0, typemax(Int), 0
+                    )
+                    monom_val = monom_val * cache[best_below]
+                    @inbounds for j in 1:n
+                        b = best_below[j]
+                        remaining[j] -= b
+                        computed[j] += b
+                    end
+                    rem_sum = d
+                    key = copy(computed)
+                    cache[key] = monom_val
+                    push!(cached_monoms, key)
+                end
             end
         end
     end
 
-    results = []
-    for p in polys
-        res = zero(R)
-        for (exp, coef) in zip(exponent_vectors(p), coefficients(p))
-            res += coef * cache[exp]
+    results = Vector{PS}(undef, length(polys))
+    for (idx, p) in enumerate(polys)
+        if iszero(p)
+            results[idx] = zero(R)
+        elseif length(p) == 1 && isone(leading_coefficient(p))
+            results[idx] = cache[AbstractAlgebra.leading_exponent_vector(p)]
+        else
+            res = zero(R)
+            for (exp, coef) in zip(exponent_vectors(p), coefficients(p))
+                v = cache[exp]
+                if isone(coef)
+                    res = AbstractAlgebra.add!(res, res, v)
+                else
+                    res = AbstractAlgebra.add!(res, res, coef * v)
+                end
+            end
+            results[idx] = res
         end
-        push!(results, res)
     end
     return results
 end
