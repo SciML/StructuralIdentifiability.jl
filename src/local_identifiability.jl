@@ -13,6 +13,68 @@
 
 # ------------------------------------------------------------------------------
 
+_eval_at_point(poly::MPolyRingElem, point::Vector) = evaluate(poly, point)
+
+function _eval_at_point(
+        rational::Generic.FracFieldElem{<:MPolyRingElem},
+        point::Vector,
+    )
+    num, den = unpack_fraction(rational)
+    return evaluate(num, point) * inv(evaluate(den, point))
+end
+
+function _differentiate_solution(
+        ode::ODE{P},
+        params::Dict{P, T},
+        ic::Dict{P, T},
+        inputs::Dict{P, Array{T, 1}},
+        prec::Int,
+    ) where {T <: AbstractAlgebra.FieldElem, P <: MPolyRingElem{T}}
+    @debug "Computing the power series solution of the system"
+    ps_sol = power_series_solution(ode, params, ic, inputs, prec)
+    ps_ring = parent(first(values(ps_sol)))
+    for p in ode.parameters
+        ps_sol[p] = ps_ring(params[p])
+    end
+
+    @debug "Building the variational system at the solution"
+    # Y' = AY + B
+    zero_ps = zero(ps_ring)
+    eval_point = [get(ps_sol, v, zero_ps) for v in gens(ode.poly_ring)]
+    nx = length(ode.x_vars)
+    np = length(ode.parameters)
+    nvars = nx + np
+    SA = AbstractAlgebra.matrix_space(ps_ring, nx, nx)
+    A = zero(SA)
+    SB = AbstractAlgebra.matrix_space(ps_ring, nx, nvars)
+    B = zero(SB)
+    for i in 1:nx
+        eq = ode.x_equations[ode.x_vars[i]]
+        for j in 1:nx
+            d = derivative(eq, ode.x_vars[j])
+            if !iszero(d)
+                A[i, j] = _eval_at_point(d, eval_point)
+            end
+        end
+        for j in 1:np
+            d = derivative(eq, ode.parameters[j])
+            if !iszero(d)
+                B[i, nx + j] = _eval_at_point(d, eval_point)
+            end
+        end
+    end
+    # TODO: make use of one() function (problems modulo prime)
+    initial_condition =
+        zero(Nemo.matrix_space(base_ring(ode.poly_ring), nx, nvars))
+    for i in 1:nx
+        initial_condition[i, i] = 1
+    end
+
+    @debug "Solving the variational system and forming the output"
+    sol_var_system = ps_matrix_linear_de(A, B, initial_condition, prec)
+    return (ps_sol, sol_var_system, eval_point)
+end
+
 """
     differentiate_solution(ode, params, ic, inputs, prec)
 
@@ -31,39 +93,8 @@ function differentiate_solution(
         inputs::Dict{P, Array{T, 1}},
         prec::Int,
     ) where {T <: AbstractAlgebra.FieldElem, P <: MPolyRingElem{T}}
-    @debug "Computing the power series solution of the system"
-    ps_sol = power_series_solution(ode, params, ic, inputs, prec)
-    ps_ring = parent(first(values(ps_sol)))
-    for p in ode.parameters
-        ps_sol[p] = ps_ring(params[p])
-    end
-
-    @debug "Building the variational system at the solution"
-    # Y' = AY + B
+    ps_sol, sol_var_system, _ = _differentiate_solution(ode, params, ic, inputs, prec)
     vars = vcat(ode.x_vars, ode.parameters)
-    SA = AbstractAlgebra.matrix_space(ps_ring, length(ode.x_vars), length(ode.x_vars))
-    A = SA(
-        [
-            eval_at_dict(derivative(ode.x_equations[vars[i]], vars[j]), ps_sol) for
-                i in 1:length(ode.x_vars), j in 1:length(ode.x_vars)
-        ]
-    )
-    SB = AbstractAlgebra.matrix_space(ps_ring, length(ode.x_vars), length(vars))
-    B = zero(SB)
-    for i in 1:length(ode.x_vars)
-        for j in (length(ode.x_vars) + 1):length(vars)
-            B[i, j] = eval_at_dict(derivative(ode.x_equations[vars[i]], vars[j]), ps_sol)
-        end
-    end
-    # TODO: make use of one() function (problems modulo prime)
-    initial_condition =
-        zero(Nemo.matrix_space(base_ring(ode.poly_ring), length(ode.x_vars), length(vars)))
-    for i in 1:length(ode.x_vars)
-        initial_condition[i, i] = 1
-    end
-
-    @debug "Solving the variational system and forming the output"
-    sol_var_system = ps_matrix_linear_de(A, B, initial_condition, prec)
     return (
         ps_sol,
         Dict(
@@ -90,29 +121,60 @@ function differentiate_output(
         prec::Int,
     ) where {T <: AbstractAlgebra.FieldElem, P <: MPolyRingElem{T}}
     @debug "Computing partial derivatives of the solution"
-    ps_sol, sol_diff = differentiate_solution(ode, params, ic, inputs, prec)
+    ps_sol, sol_var_system, eval_point =
+        _differentiate_solution(ode, params, ic, inputs, prec)
     ps_ring = parent(first(values(ps_sol)))
-    for p in ode.parameters
-        ps_sol[p] = ps_ring(params[p])
-    end
+    zero_ps = zero(ps_ring)
+    PS = typeof(zero_ps)
+    nx = length(ode.x_vars)
+    np = length(ode.parameters)
 
     @debug "Evaluating the partial derivatives of the outputs"
-    result = Dict()
+    result = Dict{P, Dict{P, PS}}()
+    sizehint!(result, length(ode.y_equations))
+    dg_dx = Vector{Tuple{Int, PS}}()
+    sizehint!(dg_dx, nx)
     for (y, g) in ode.y_equations
-        result[y] = Dict()
-        for x in ode.x_vars
-            result[y][x] = sum(
-                eval_at_dict(derivative(g, xx), ps_sol) * sol_diff[(xx, x)] for
-                    xx in ode.x_vars
-            )
+        empty!(dg_dx)
+        for (k, xx) in enumerate(ode.x_vars)
+            d = derivative(g, xx)
+            if !iszero(d)
+                push!(dg_dx, (k, _eval_at_point(d, eval_point)))
+            end
         end
-        for p in ode.parameters
-            result[y][p] = sum(
-                eval_at_dict(derivative(g, xx), ps_sol) * sol_diff[(xx, p)] for
-                    xx in ode.x_vars
-            )
-            result[y][p] += eval_at_dict(derivative(g, p), ps_sol)
+        y_res = Dict{P, PS}()
+        sizehint!(y_res, nx + np)
+        for (j, x) in enumerate(ode.x_vars)
+            if isempty(dg_dx)
+                acc = zero(ps_ring)
+            else
+                k1, dg1 = dg_dx[1]
+                acc = dg1 * sol_var_system[k1, j]
+                for idx in 2:length(dg_dx)
+                    k, dg_k = dg_dx[idx]
+                    acc += dg_k * sol_var_system[k, j]
+                end
+            end
+            y_res[x] = acc
         end
+        for (j, p) in enumerate(ode.parameters)
+            dp = derivative(g, p)
+            if isempty(dg_dx)
+                acc = iszero(dp) ? zero(ps_ring) : _eval_at_point(dp, eval_point)
+            else
+                k1, dg1 = dg_dx[1]
+                acc = dg1 * sol_var_system[k1, nx + j]
+                for idx in 2:length(dg_dx)
+                    k, dg_k = dg_dx[idx]
+                    acc += dg_k * sol_var_system[k, nx + j]
+                end
+                if !iszero(dp)
+                    acc += _eval_at_point(dp, eval_point)
+                end
+            end
+            y_res[p] = acc
+        end
+        result[y] = y_res
     end
 
     return result
