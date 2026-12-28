@@ -36,30 +36,48 @@ function monomial_compress(io_equation, params::Array{<:MPolyRingElem, 1})
     if isempty(coeffs)
         return (P[], T[])
     end
-    C = typeof(inv(leading_coefficient(first(coeffs))))
     basis_cs = Vector{P}()
     basis_ps = Vector{T}()
-    basis_inv_lcs = Vector{C}()
     sizehint!(basis_cs, length(coeffs))
     sizehint!(basis_ps, length(coeffs))
-    sizehint!(basis_inv_lcs, length(coeffs))
     pivot_to_idx = Dict{Vector{Int}, Int}()
     sizehint!(pivot_to_idx, length(coeffs))
 
-    for (c, p) in zip(coeffs, termlist)
-        while !iszero(c)
-            ev = AbstractAlgebra.leading_exponent_vector(c)
-            idx = get(pivot_to_idx, ev, 0)
-            if idx == 0
-                push!(basis_cs, c)
-                push!(basis_ps, p)
-                push!(basis_inv_lcs, inv(leading_coefficient(c)))
-                pivot_to_idx[ev] = length(basis_cs)
-                break
+    if base_ring(first(coeffs)) isa AbstractAlgebra.Field
+        C = typeof(leading_coefficient(first(coeffs)))
+        basis_inv_lcs = Vector{C}()
+        sizehint!(basis_inv_lcs, length(coeffs))
+        for (c, p) in zip(coeffs, termlist)
+            while !iszero(c)
+                ev = AbstractAlgebra.leading_exponent_vector(c)
+                idx = get(pivot_to_idx, ev, 0)
+                if idx == 0
+                    push!(basis_cs, c)
+                    push!(basis_ps, p)
+                    push!(basis_inv_lcs, inv(leading_coefficient(c)))
+                    pivot_to_idx[ev] = length(basis_cs)
+                    break
+                end
+                coef = leading_coefficient(c) * basis_inv_lcs[idx]
+                c = c - coef * basis_cs[idx]
+                basis_ps[idx] = basis_ps[idx] + coef * p
             end
-            coef = leading_coefficient(c) * basis_inv_lcs[idx]
-            c = c - coef * basis_cs[idx]
-            basis_ps[idx] = basis_ps[idx] + coef * p
+        end
+    else
+        for (c, p) in zip(coeffs, termlist)
+            while !iszero(c)
+                ev = AbstractAlgebra.leading_exponent_vector(c)
+                idx = get(pivot_to_idx, ev, 0)
+                if idx == 0
+                    push!(basis_cs, c)
+                    push!(basis_ps, p)
+                    pivot_to_idx[ev] = length(basis_cs)
+                    break
+                end
+                coef = leading_coefficient(c) // leading_coefficient(basis_cs[idx])
+                c = c - coef * basis_cs[idx]
+                basis_ps[idx] = basis_ps[idx] + coef * p
+            end
         end
     end
 
@@ -157,6 +175,32 @@ end
 
 #----------------------------------------------------------------------------------------------------
 
+function _eval_poly_homogeneous(p, cache::Dict{Vector{Int}, PS}, R) where {PS}
+    if iszero(p)
+        return zero(R)
+    elseif length(p) == 1 && isone(leading_coefficient(p))
+        return deepcopy(cache[AbstractAlgebra.leading_exponent_vector(p)])
+    end
+    res = zero(R)
+    for (exp, coef) in zip(exponent_vectors(p), coefficients(p))
+        v = cache[exp]
+        if isone(coef)
+            res = AbstractAlgebra.add!(res, res, v)
+        else
+            res = AbstractAlgebra.add!(res, res, coef * v)
+        end
+    end
+    return res
+end
+
+function _eval_poly_generic(p, cache, R)
+    res = zero(R)
+    for (exp, coef) in zip(exponent_vectors(p), coefficients(p))
+        res = res + coef * cache[exp]
+    end
+    return res
+end
+
 """
     massive_eval(polys, eval_dict)
 
@@ -250,26 +294,23 @@ function massive_eval(polys, eval_dict)
         end
     end
 
-    results = Vector{PS}(undef, length(polys))
-    for (idx, p) in enumerate(polys)
-        if iszero(p)
-            results[idx] = zero(R)
-        elseif length(p) == 1 && isone(leading_coefficient(p))
-            results[idx] = cache[AbstractAlgebra.leading_exponent_vector(p)]
-        else
-            res = zero(R)
-            for (exp, coef) in zip(exponent_vectors(p), coefficients(p))
-                v = cache[exp]
-                if isone(coef)
-                    res = AbstractAlgebra.add!(res, res, v)
-                else
-                    res = AbstractAlgebra.add!(res, res, coef * v)
-                end
+    coeff_ring = base_ring(parent(first(polys)))
+    if typeof(one(coeff_ring) * one(R)) === PS
+        if polys isa AbstractArray
+            results = Vector{PS}(undef, length(polys))
+            for (idx, p) in enumerate(polys)
+                results[idx] = _eval_poly_homogeneous(p, cache, R)
             end
-            results[idx] = res
+            return results
+        else
+            results = Vector{PS}()
+            for p in polys
+                push!(results, _eval_poly_homogeneous(p, cache, R))
+            end
+            return results
         end
     end
-    return results
+    return collect(_eval_poly_generic(p, cache, R) for p in polys)
 end
 
 #----------------------------------------------------------------------------------------------------
