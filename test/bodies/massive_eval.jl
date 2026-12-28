@@ -27,6 +27,19 @@ include(joinpath(@__DIR__, "..", "shared", "test_setup.jl"))
     @test StructuralIdentifiability.massive_eval(filt_mixed, Dict(x => Nemo.ZZ(3))) ==
         [Nemo.QQ(5, 2)]
 
+    # Mixed-parent tuple (ZZ poly followed by QQ poly) and shaped 2x2 matrix -> flat Vector
+    Z, (z, w) = Nemo.polynomial_ring(Nemo.ZZ, ["x", "y"])
+    @test StructuralIdentifiability.massive_eval((z^2, p_half), Dict(z => Nemo.ZZ(3))) ==
+        [Nemo.ZZ(9), Nemo.QQ(5, 2)]
+    mat_polys = reshape([x^2, p_half, zero(R), x], 2, 2)
+    mat_res = StructuralIdentifiability.massive_eval(mat_polys, Dict(x => Nemo.ZZ(3)))
+    @test mat_res isa AbstractVector
+    @test mat_res == [Nemo.ZZ(9), Nemo.QQ(5, 2), Nemo.ZZ(0), Nemo.ZZ(3)]
+    prod_gen = (p for (p, _) in Iterators.product([x, x^2], [1]))
+    prod_res = StructuralIdentifiability.massive_eval(prod_gen, Dict(x => Nemo.QQ(2)))
+    @test prod_res isa AbstractVector
+    @test prod_res == [Nemo.QQ(2), Nemo.QQ(4)]
+
     # Mutable Nemo power series: monic outputs must not alias caller input or siblings
     F = Nemo.Native.GF(2^31 - 1)
     Rp, (xp, yp) = Nemo.polynomial_ring(F, ["xp", "yp"])

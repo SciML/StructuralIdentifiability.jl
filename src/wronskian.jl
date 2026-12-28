@@ -20,6 +20,46 @@ function monomial_compress(io_equation, ode::ODE)
     return monomial_compress(io_equation, ode.parameters)
 end
 
+_pivot_value(c, ::Val{true}) = inv(leading_coefficient(c))
+_pivot_value(c, ::Val{false}) = leading_coefficient(c)
+_pivot_quotient(lc, pivot, ::Val{true}) = lc * pivot
+_pivot_quotient(lc, pivot, ::Val{false}) = lc // pivot
+
+function _monomial_compress_echelon(
+        coeffs::Vector{P},
+        termlist::Vector{T},
+        is_field::Val,
+    ) where {P, T}
+    C = typeof(leading_coefficient(first(coeffs)))
+    basis_cs = Vector{P}()
+    basis_ps = Vector{T}()
+    basis_pivots = Vector{C}()
+    sizehint!(basis_cs, length(coeffs))
+    sizehint!(basis_ps, length(coeffs))
+    sizehint!(basis_pivots, length(coeffs))
+    pivot_to_idx = Dict{Vector{Int}, Int}()
+    sizehint!(pivot_to_idx, length(coeffs))
+
+    for (c, p) in zip(coeffs, termlist)
+        while !iszero(c)
+            ev = AbstractAlgebra.leading_exponent_vector(c)
+            idx = get(pivot_to_idx, ev, 0)
+            if idx == 0
+                push!(basis_cs, c)
+                push!(basis_ps, p)
+                push!(basis_pivots, _pivot_value(c, is_field))
+                pivot_to_idx[ev] = length(basis_cs)
+                break
+            end
+            coef = _pivot_quotient(leading_coefficient(c), basis_pivots[idx], is_field)
+            c = c - coef * basis_cs[idx]
+            basis_ps[idx] = basis_ps[idx] + coef * p
+        end
+    end
+
+    return (basis_cs, basis_ps)
+end
+
 function monomial_compress(io_equation, params::Array{<:MPolyRingElem, 1})
     params_xs = isempty(params) ? empty(params) : gens(parent(first(params)))
     # Pre-compute param string names for faster lookup
@@ -36,52 +76,9 @@ function monomial_compress(io_equation, params::Array{<:MPolyRingElem, 1})
     if isempty(coeffs)
         return (P[], T[])
     end
-    basis_cs = Vector{P}()
-    basis_ps = Vector{T}()
-    sizehint!(basis_cs, length(coeffs))
-    sizehint!(basis_ps, length(coeffs))
-    pivot_to_idx = Dict{Vector{Int}, Int}()
-    sizehint!(pivot_to_idx, length(coeffs))
-
-    if base_ring(first(coeffs)) isa AbstractAlgebra.Field
-        C = typeof(leading_coefficient(first(coeffs)))
-        basis_inv_lcs = Vector{C}()
-        sizehint!(basis_inv_lcs, length(coeffs))
-        for (c, p) in zip(coeffs, termlist)
-            while !iszero(c)
-                ev = AbstractAlgebra.leading_exponent_vector(c)
-                idx = get(pivot_to_idx, ev, 0)
-                if idx == 0
-                    push!(basis_cs, c)
-                    push!(basis_ps, p)
-                    push!(basis_inv_lcs, inv(leading_coefficient(c)))
-                    pivot_to_idx[ev] = length(basis_cs)
-                    break
-                end
-                coef = leading_coefficient(c) * basis_inv_lcs[idx]
-                c = c - coef * basis_cs[idx]
-                basis_ps[idx] = basis_ps[idx] + coef * p
-            end
-        end
-    else
-        for (c, p) in zip(coeffs, termlist)
-            while !iszero(c)
-                ev = AbstractAlgebra.leading_exponent_vector(c)
-                idx = get(pivot_to_idx, ev, 0)
-                if idx == 0
-                    push!(basis_cs, c)
-                    push!(basis_ps, p)
-                    pivot_to_idx[ev] = length(basis_cs)
-                    break
-                end
-                coef = leading_coefficient(c) // leading_coefficient(basis_cs[idx])
-                c = c - coef * basis_cs[idx]
-                basis_ps[idx] = basis_ps[idx] + coef * p
-            end
-        end
-    end
-
-    return (basis_cs, basis_ps)
+    return _monomial_compress_echelon(
+        coeffs, termlist, Val(base_ring(first(coeffs)) isa AbstractAlgebra.Field)
+    )
 end
 
 #----------------------------------------------------------------------------------------------------
@@ -294,8 +291,10 @@ function massive_eval(polys, eval_dict)
         end
     end
 
-    coeff_ring = base_ring(parent(first(polys)))
-    if typeof(one(coeff_ring) * one(R)) === PS
+    first_parent = parent(first(polys))
+    coeff_ring = base_ring(first_parent)
+    if typeof(one(coeff_ring) * one(R)) === PS &&
+            all(p -> parent(p) === first_parent, polys)
         if polys isa AbstractArray
             results = Vector{PS}(undef, length(polys))
             for (idx, p) in enumerate(polys)
@@ -310,7 +309,7 @@ function massive_eval(polys, eval_dict)
             return results
         end
     end
-    return collect(_eval_poly_generic(p, cache, R) for p in polys)
+    return collect(_eval_poly_generic(p, cache, R) for p in Iterators.flatten((polys,)))
 end
 
 #----------------------------------------------------------------------------------------------------
