@@ -1157,11 +1157,36 @@ ode = @ODEmodel(
 )
 push!(test_cases, (ode = ode, ident_funcs = [b], with_states = false))
 
+# Optional unit selection, used by the 32-bit groups in `test_groups.toml` to run this
+# file in several processes. A unit is (case index, simplify, sat_factorization). With
+# `IDENTIFIABLE_FUNCTIONS_UNITS` unset, every unit and every testset below runs.
+# Otherwise it is a comma-separated list of `case[:simplify[:sat_factorization]]` items
+# (`*` matches anything), `-item` to exclude, and `rest` for the testsets after the
+# first one. A list with exclusions but no positive items selects everything not excluded.
+const UNITS = get(ENV, "IDENTIFIABLE_FUNCTIONS_UNITS", nothing)
+const UNIT_ITEMS = UNITS === nothing ? String[] : String.(strip.(split(UNITS, ',')))
+function unit_selected(k, simplify, sat_factorization)
+    UNITS === nothing && return true
+    unit = string.([k, simplify, sat_factorization])
+    function matches(item)
+        parts = split(item, ':')
+        return length(parts) <= 3 && all(((a, b),) -> a == "*" || a == b, zip(parts, unit))
+    end
+    items = filter(!=("rest"), UNIT_ITEMS)
+    included = filter(i -> !startswith(i, '-'), items)
+    excluded = [i[2:end] for i in items if startswith(i, '-')]
+    selected = isempty(included) ? !isempty(excluded) : any(matches, included)
+    return selected && !any(matches, excluded)
+end
+run_rest = UNITS === nothing || "rest" in UNIT_ITEMS
+
 @testset "Identifiable functions of parameters" begin
     p = 0.99
-    for case in test_cases
+    for (k, case) in enumerate(test_cases)
         for simplify in (:weak, :standard) #:strong?
             for sat_factorization in (:none, :lazy, :full)
+                unit_selected(k, simplify, sat_factorization) || continue
+                UNITS === nothing || @info "identifiable_functions unit" k simplify sat_factorization
                 StructuralIdentifiability.RationalFunctionFields.SAT_FACTORIZATION_DEFAULT =
                     sat_factorization
                 ode = case.ode
@@ -1206,7 +1231,7 @@ push!(test_cases, (ode = ode, ident_funcs = [b], with_states = false))
     end
 end
 
-@testset "Identifiable functions with custom comparator" begin
+run_rest && @testset "Identifiable functions with custom comparator" begin
     ode = @ODEmodel(
         S'(t) = -beta_W * S(t) * W(t) - beta_I * S(t) * I(t),
         I'(t) = beta_W * S(t) * W(t) + beta_I * S(t) * I(t) - gamma * I(t),
@@ -1257,7 +1282,7 @@ end
     @test issorted(with_cmp3, lt = cmp3)
 end
 
-@testset "Identifiable functions with many unrelated variables" begin
+run_rest && @testset "Identifiable functions with many unrelated variables" begin
     # Over the whole ring, interpolating a^13 needs a field larger than 37^13 > 2^64,
     # since `a` is the 12th variable and 37 is the 12th prime.
     ode = @ODEmodel(
