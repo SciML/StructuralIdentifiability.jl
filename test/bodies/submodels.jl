@@ -142,15 +142,18 @@ include(joinpath(@__DIR__, "..", "shared", "test_setup.jl"))
 
     for c in cases
         submodels = find_submodels(c[:ode])
-        submodels = Set(
+        # The order of the inputs comes from a `Set` in `@ODEmodel` and is not specified
+        # (it differs between 32 and 64 bits), so the inputs are compared sorted. States
+        # and outputs keep their order. Sorted lists keep multiplicities.
+        submodels = sort(
             [
                 (
                     collect(map(var_to_str, ode.x_vars)),
                     collect(map(var_to_str, ode.y_vars)),
-                    collect(map(var_to_str, ode.u_vars)),
+                    sort(collect(map(var_to_str, ode.u_vars))),
                 ) for ode in submodels
             ]
         )
-        @test submodels == c[:submodels]
+        @test submodels == sort(collect(c[:submodels]))
     end
 end
