@@ -21,73 +21,43 @@ function julia_name_key(name)
     return parsed isa Symbol ? string(parsed) : name
 end
 
+function fresh_name(base, used, reserved)
+    suffix = endswith(base, "(t)") ? "(t)" : ""
+    stem = chopsuffix(base, suffix)
+    for i in Iterators.countfrom(1)
+        name = i == 1 ? base : string(stem, "_", i, suffix)
+        key = julia_name_key(name)
+        key in used || key in reserved || return name
+    end
+    return
+end
+
 function suggest_names(ode, new_states, new_params)
     reserved = Set(julia_name_key(string(v)) for v in gens(parent(ode)))
-    names = String[]
-    tildify(c::Char) = string(c, '\u0303')
-    tildify(s) = tildify(first(s)) * s[nextind(s, firstindex(s)):end]
-
-    for (i, def) in enumerate(new_states)
-        num, den = unpack_fraction(def)
-        name = nothing
-
-        # x --> x
-        if def in ode.x_vars
-            name == nothing && (name = var_to_str(num))
-        end
-
-        # a*x+b --> x̃
-        states = intersect(vars(def), ode.x_vars)
-        if length(states) == 1
-            name_orig = var_to_str(states[1])
-            name == nothing && (name = tildify(name_orig))
-        end
-
-        # f(x1,...,xn) --> X_i
-        name == nothing && (name = "X$i(t)")
-
-        push!(names, name)
-    end
-
-    for (i, def) in enumerate(new_params)
-        num, den = unpack_fraction(def)
-        name = nothing
-
-        # x --> x
-        if def in ode.parameters
-            name == nothing && (name = var_to_str(num))
-        end
-
-        # f(k) --> k̃
-        params = intersect(vars(def), ode.parameters)
-        if length(params) == 1
-            name == nothing && (name = tildify(var_to_str(params[1])))
-        end
-
-        # f(x) --> ai
-        name == nothing && (name = "a$i")
-
-        push!(names, name)
-    end
-
-    append!(names, string.(ode.u_vars), string.(ode.y_vars))
-
-    # Resolve collisions
     used = Set{String}()
-    for (i, def) in enumerate(vcat(new_states, new_params, ode.u_vars, ode.y_vars))
-        base = names[i]
-        suffix = endswith(base, "(t)") ? "(t)" : ""
-        key = julia_name_key(base)
-        j = 2
-        while key in used || (names[i] != string(def) && key in reserved)
-            names[i] = string(chopsuffix(base, suffix), "_", j, suffix)
-            key = julia_name_key(names[i])
-            j += 1
+    names = String[]
+    for (defs, originals, prefix, suffix) in (
+            (new_states, ode.x_vars, "X", "(t)"), (new_params, ode.parameters, "a", ""),
+        )
+        for (i, def) in enumerate(defs)
+            if def in originals
+                name = string(def)
+                julia_name_key(name) in used && (name = fresh_name(name, used, reserved))
+            else
+                dependencies = intersect(vars(def), originals)
+                name = if length(dependencies) == 1
+                    original = string(only(dependencies))
+                    string(first(original), '\u0303', chop(original; head = 1, tail = 0))
+                else
+                    string(prefix, i, suffix)
+                end
+                name = fresh_name(name, used, reserved)
+            end
+            push!(used, julia_name_key(name))
+            push!(names, name)
         end
-        push!(used, key)
     end
-
-    return names
+    return append!(names, string.(vcat(ode.u_vars, ode.y_vars)))
 end
 
 """
@@ -104,17 +74,16 @@ function reparametrize_with_respect_to(ode, new_vars)
     contains_states(poly::MPolyRingElem) = any(x -> degree(poly, x) > 0, ode.x_vars)
     contains_states(func) = contains_states(numerator(func)) || contains_states(denominator(func))
     new_vars_contains_states = filter(contains_states, new_vars)
-    @info "Original variables:  $(length(ode.x_vars)) states and $(length(ode.parameters)) parameters"
-    @debug """Original variables
-    States: $(join(map(string, ode.x_vars), ", "))
-    Params: $(join(map(string, ode.parameters), ", "))"""
+    @debug """
+    Original states: $(ode.x_vars)
+    Original params: $(ode.parameters)
+    New variables that contain states: $(new_vars_contains_states)"""
     new_states = new_vars_contains_states
     new_params = setdiff(new_vars, new_vars_contains_states)
-    @info "New macro variables: $(length(new_states)) states and $(length(new_params)) parameters"
     @debug """
     Reparametrizing with respect to:
-    New states: $(join(map(string, new_states), ", "))
-    New params: $(join(map(string, new_params), ", "))"""
+    New states: $new_states
+    New params: $new_params"""
     return reparametrize_with_respect_to(ode, new_states, new_params)
 end
 
@@ -132,8 +101,6 @@ function reparametrize_with_respect_to(ode, new_states, new_params)
     new_vector_field = vector_field_along(ode.x_equations, new_states)
     @debug "New vector field:\n$new_vector_field"
     new_states = collect(keys(new_vector_field))
-    # Order by the first original state occurring in each new state.
-    # TODO: might be too invasive if we do this here instead of the outer function
     sort!(new_states, by = f -> something(findfirst(in(vars(f)), ode.x_vars), length(ode.x_vars) + 1))
     new_dynamics = [new_vector_field[new_state] for new_state in new_states]
     # Express the new dynamics in terms of new states and new parameters.
@@ -160,14 +127,12 @@ function reparametrize_with_respect_to(ode, new_states, new_params)
     Functions to be reduced:
     $to_be_reduced_funcs
     """
-    @info "Constructing equations of new ODE"
-    mem_time = @elapsed membership, new_dynamics_all, implicit_relations, new_vars =
+    membership, new_dynamics_all, implicit_relations, new_vars =
         check_constructive_field_membership(
         RationalFunctionField(generating_funcs),
         to_be_reduced_funcs;
         tag_names = tag_names,
     )
-    @info "Constructed equations of new ODE in $mem_time seconds"
     @assert all(membership)
     ring_of_tags = parent(first(keys(new_vars)))
     tags = gens(ring_of_tags)
@@ -197,11 +162,9 @@ function reparametrize_with_respect_to(ode, new_states, new_params)
         new_vars_vector_field[state] = new_dynamics_states[i]
     end
     @info "Converting variable names to human-readable ones"
-    new_names = suggest_names(ode, new_states, new_params)
-    @assert allunique(new_names)
     ring_output, _ = polynomial_ring(
         base_ring(ring_of_tags),
-        new_names,
+        suggest_names(ode, new_states, new_params),
         internal_ordering = Nemo.internal_ordering(ring_of_tags),
     )
     new_vars_vector_field = Dict(
@@ -219,8 +182,8 @@ function reparametrize_with_respect_to(ode, new_states, new_params)
             (var_old, var_expr) in new_outputs
     )
     new_vars = Dict(
-        parent_ring_change(var_old, ring_output, matching = :byindex) => new_vars[var_old] for
-            var_old in gens(ring_of_tags)
+        parent_ring_change(var_old, ring_output, matching = :byindex) => var_expr for
+            (var_old, var_expr) in new_vars
     )
     implicit_relations = map(
         var_old -> parent_ring_change(var_old, ring_output, matching = :byindex),
@@ -239,13 +202,10 @@ function reparametrization_display_names(ode)
     variables = gens(parent(ode))
     time_dependent = Set(vcat(ode.x_vars, ode.u_vars, ode.y_vars))
     names = map(variables) do var
-        original = string(var)
-        name = julia_name_key(var in time_dependent ? chopsuffix(original, "(t)") : original)
-        if name == "t" || all(==('_'), name) ||
-                Meta.parse(name * "'(t)"; raise = false) != :($(Symbol(name))'(t))
-            return nothing
-        end
-        return name
+        name = julia_name_key(var in time_dependent ? chopsuffix(string(var), "(t)") : string(var))
+        valid = name != "t" && !all(==('_'), name) &&
+            Meta.parse(name * "'(t)"; raise = false) == :($(Symbol(name))'(t))
+        return valid ? name : nothing
     end
 
     reserved = Set(names)
@@ -253,13 +213,7 @@ function reparametrization_display_names(ode)
     aliases = Dict{String, String}()
     for (i, (var, name)) in enumerate(zip(variables, names))
         if isnothing(name) || name in used
-            base = isnothing(name) ? "v$i" : name
-            name = base
-            suffix = 2
-            while name in reserved || name in used
-                name = string(base, "_", suffix)
-                suffix += 1
-            end
+            name = fresh_name(something(name, "v$i"), used, reserved)
         end
         push!(used, name)
         aliases[string(var)] = var in time_dependent ? name * "(t)" : name
@@ -270,43 +224,36 @@ end
 function show_reparametrization(out, reparam)
     ode = reparam.new_ode
     aliases = reparametrization_display_names(ode)
-    display_ode = all(original == alias for (original, alias) in aliases) ?
-        ode : rename_variables(ode, aliases)
+    display_ode = rename_variables(ode, aliases)
     equations = split(rstrip(sprint(show, display_ode), '\n'), "\n")
-    println(out, "\n", "• Reparametrized ODE:\n")
-    println(out, "ode = @ODEmodel(\n  ", join(equations, ",\n  "), "\n)\n")
+    println(out, "\n• Reparametrized ODE:\n\node = @ODEmodel(\n  ", join(equations, ",\n  "), "\n)\n")
 
-    variables = gens(parent(ode))
-    is_new = [string(v) != string(reparam.new_vars[v]) for v in variables]
-    println(out, "• Variable definitions ($(count(is_new)) new):\n")
-    for (v, new) in zip(variables, is_new)
-        print(out, "  ", aliases[string(v)], " := ", reparam.new_vars[v])
-        new && printstyled(out, "  (new)"; color = :green)
-        println(out)
+    println(out, "• Variable definitions:\n")
+    for v in gens(parent(ode))
+        definition = reparam.new_vars[v]
+        marker = string(v) == string(definition) ? "" : "  (new)"
+        println(out, "  ", aliases[string(v)], " := ", definition, marker)
     end
-    println(out)
 
     if !isempty(reparam.implicit_relations)
         participants = mapreduce(vars, union, reparam.implicit_relations)
         println(out, "• These variables are not independent:\n    $(join((aliases[string(v)] for v in participants), ", "))", "\n")
     end
 
-    return println(out, "• For more info, run\n\njulia> @doc reparametrize_global\n")
+    return nothing
 end
 
 """
     reparametrize_global(ode, options...)
 
 Finds a reparametrization of `ode` in terms of globally identifiabile functions.
+The printed `@ODEmodel` uses aliases for invalid or conflicting names.
 
 Returns a tuple (`new_ode`, `new_vars`, `implicit_relations`), such that:
 - `new_ode` is the reparametrized ODE system
-- `new_vars` is a `Dict` that maps the new variables to expressions in the original ones
+- `new_vars` is a mapping from the new variables to the original ones
 - `relations` is the array of implicit algebraic relations among `new_vars`.
   Usually, `relations` is empty.
-
-The printed model uses aliases when variable names need to be valid and distinct
-in `@ODEmodel` syntax.
 
 ## Options
 
@@ -330,28 +277,9 @@ julia> ode = @ODEmodel(
            y(t) = x1(t)
        );
 
-julia> new_ode, new_vars, relations = reparametrize_global(ode; loglevel = Logging.Error);
-
-julia> length(new_ode.parameters)
-3
-```
-
-Then, we have the following:
-
-```
-# new_ode
-x1'(t) = a*x1(t) - x1(t)*x̃2(t)
-x̃2'(t) = d*x1(t)*x̃2(t) - c*x̃2(t)
-y(t) = x1(t)
-
-# new_vars
-Dict{Nemo.QQMPolyRingElem, AbstractAlgebra.Generic.FracFieldElem{Nemo.QQMPolyRingElem}} with 6 entries:
-  x1(t) => x1(t)
-  x̃2(t) => b*x2(t)
-  y(t)  => y(t)
-  d     => d
-  a     => a
-  c     => c
+julia> new_ode, new_vars, relations = reparametrize_global(
+           ode; loglevel = Logging.Error
+       );
 ```
 
 Notice that the `new_ode` is fully identifiabile, and has `1` less parameter
@@ -385,7 +313,6 @@ function _reparametrize_global(ode::ODE{P}; prob_threshold = 0.99, seed = 42, cm
     new_vector_field, new_inputs, new_outputs, new_vars, implicit_relations =
         reparametrize_with_respect_to(ode, id_funcs)
     new_ring = parent(first(keys(new_vector_field)))
-    # Fix the order of variables in the new ODE
     new_x_vars = filter(v -> haskey(new_vector_field, v), gens(new_ring))
     new_y_vars = filter(v -> haskey(new_outputs, v), gens(new_ring))
     new_ode = ODE{P}(new_x_vars, new_y_vars, new_vector_field, new_outputs, new_inputs)
