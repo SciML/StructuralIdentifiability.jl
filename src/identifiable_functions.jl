@@ -31,7 +31,7 @@ This function takes the following optional arguments:
 
 ## Example
 
-```jldoctest; setup = :(using Logging; Logging.disable_logging(Logging.Info);)
+```jldoctest; setup = :(using Logging, StructuralIdentifiability; StructuralIdentifiability.restart_logging(loglevel = Logging.Error))
 julia> using StructuralIdentifiability
   
 julia> ode = @ODEmodel(
@@ -40,7 +40,7 @@ julia> ode = @ODEmodel(
            y(t) = x0(t)
        );
 
-julia> identifiable_functions = find_identifiable_functions(ode);
+julia> identifiable_functions = find_identifiable_functions(ode; loglevel = Logging.Error);
 
 julia> length(identifiable_functions)
 2

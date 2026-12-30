@@ -39,7 +39,7 @@ end
     )
     @test suggest_names(ode, ode.x_vars, ode.parameters) ==
         string.(vcat(ode.x_vars, ode.parameters, ode.u_vars, ode.y_vars))
-    
+
     # Preserve indices and reserve names of parameters, inputs, and outputs.
     @test suggest_names(
         ode, [a1 * x10, b * x10, x10 + z, x10] .// one(parent(ode)),

@@ -1,8 +1,11 @@
 include(joinpath(@__DIR__, "..", "shared", "test_setup.jl"))
 
+using Logging
+
 ≡(A, B) = A ⊆ B && B ⊆ A
 
 function test_reparametrization(old_ode, new_ode, var_mapping, implicit_relations)
+    @test var_mapping isa Dict
     @test map(var_to_str, old_ode.u_vars) ≡ map(var_to_str, new_ode.u_vars)
     @test map(var_to_str, old_ode.y_vars) ≡ map(var_to_str, new_ode.y_vars)
     @test length(old_ode.y_vars) == length(new_ode.y_vars)
@@ -269,5 +272,50 @@ cases = [
         (new_ode, new_vars, implicit_relations) =
             StructuralIdentifiability.reparametrize_global(ode)
         test_reparametrization(ode, new_ode, new_vars, implicit_relations)
+    end
+end
+
+@testset "Replay the reparametrized ODE" begin
+    source = @ODEmodel(x'(t) = a * x(t) + u(t), y(t) = x(t))
+    @testset "Renaming $names" for names in (
+            Dict("u(t)" => "u"),
+            Dict("u(t)" => "u", "x(t)" => "x", "y(t)" => "y"),
+            Dict("u(t)" => "a(t)", "x(t)" => "state name", "y(t)" => "t"),
+        )
+        ode = StructuralIdentifiability.rename_variables(source, names)
+        reparam = reparametrize_global(ode; loglevel = Logging.Error)
+        new_ode = reparam.new_ode
+        @test reparam.new_vars isa Dict
+        @test string(only(new_ode.u_vars)) == get(names, "u(t)", "u(t)")
+        @test string(only(new_ode.x_vars)) == get(names, "x(t)", "x(t)")
+        @test string(only(new_ode.y_vars)) == get(names, "y(t)", "y(t)")
+
+        report = sprint(StructuralIdentifiability.show_reparametrization, reparam)
+        code = match(r"(?ms)^ode = @ODEmodel\(.*?^\)", report).match
+        replayed = Core.eval(@__MODULE__, Meta.parse(code))
+        @test map(length, (replayed.x_vars, replayed.y_vars, replayed.u_vars, replayed.parameters)) ==
+            (1, 1, 1, 1)
+        x, u, a = only(replayed.x_vars), only(replayed.u_vars), only(replayed.parameters)
+        @test only(values(replayed.x_equations)) == a * x + u
+        @test only(values(replayed.y_equations)) == x
+    end
+end
+
+@testset "Distinct generators with equivalent Julia spellings" begin
+    source = @ODEmodel(
+        x1'(t) = x1(t), x2'(t) = -x2(t),
+        y1(t) = x1(t), y2(t) = x2(t),
+    )
+    for (name1, name2) in (("ñ", "n\u0303"), ("μ", "µ"))
+        ode = StructuralIdentifiability.rename_variables(
+            source, Dict("x1" => name1, "x2" => name2),
+        )
+        reparam = reparametrize_global(ode; loglevel = Logging.Error)
+        @test length(reparam.new_ode.x_vars) == 2
+        @test allunique(Meta.parse.(chopsuffix.(string.(reparam.new_ode.x_vars), "(t)")))
+        for (new_y, old_y) in zip(reparam.new_ode.y_vars, ode.y_vars)
+            @test eval_at_dict(reparam.new_ode.y_equations[new_y], reparam.new_vars) ==
+                ode.y_equations[old_y]
+        end
     end
 end

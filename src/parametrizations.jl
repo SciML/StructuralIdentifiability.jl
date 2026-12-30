@@ -16,11 +16,13 @@ function vector_field_along(derivation::Dict{T, U}, directions::AbstractVector) 
     return new_vector_field
 end
 
+function julia_name_key(name)
+    parsed = Meta.parse("var" * repr(name); raise = false)
+    return parsed isa Symbol ? string(parsed) : name
+end
+
 function suggest_names(ode, new_states, new_params)
-    unorm(s) = Unicode.normalize(s; chartransform = Unicode.julia_chartransform)
-    original_names = unorm.(string.(gens(parent(ode))))
-    
-    @assert allunique(original_names)
+    reserved = Set(julia_name_key(string(v)) for v in gens(parent(ode)))
     names = String[]
     tildify(c::Char) = string(c, '\u0303')
     tildify(s) = tildify(first(s)) * s[nextind(s, firstindex(s)):end]
@@ -28,7 +30,7 @@ function suggest_names(ode, new_states, new_params)
     for (i, def) in enumerate(new_states)
         num, den = unpack_fraction(def)
         name = nothing
-        
+
         # x --> x
         if def in ode.x_vars
             name == nothing && (name = var_to_str(num))
@@ -71,19 +73,21 @@ function suggest_names(ode, new_states, new_params)
     append!(names, string.(ode.u_vars), string.(ode.y_vars))
 
     # Resolve collisions
-    reserved, used = Set(original_names), Set{String}()
+    used = Set{String}()
     for (i, def) in enumerate(vcat(new_states, new_params, ode.u_vars, ode.y_vars))
         base = names[i]
         suffix = endswith(base, "(t)") ? "(t)" : ""
+        key = julia_name_key(base)
         j = 2
-        while unorm(names[i]) in used || (names[i] != string(def) && unorm(names[i]) in reserved)
+        while key in used || (names[i] != string(def) && key in reserved)
             names[i] = string(chopsuffix(base, suffix), "_", j, suffix)
+            key = julia_name_key(names[i])
             j += 1
         end
-        push!(used, unorm(names[i]))
+        push!(used, key)
     end
 
-    names
+    return names
 end
 
 """
@@ -214,7 +218,7 @@ function reparametrize_with_respect_to(ode, new_states, new_params)
             parent_ring_change(var_expr, ring_output, matching = :byindex) for
             (var_old, var_expr) in new_outputs
     )
-    new_vars = OrderedDict(
+    new_vars = Dict(
         parent_ring_change(var_old, ring_output, matching = :byindex) => new_vars[var_old] for
             var_old in gens(ring_of_tags)
     )
@@ -231,21 +235,52 @@ function reparametrize_with_respect_to(ode, new_states, new_params)
     return new_vars_vector_field, new_inputs, new_outputs, new_vars, implicit_relations
 end
 
-function show_reparametrization(out, reparam)
-    # eval(ode_repr(ode)) ≈ ode
-    ode_repr(ode) = begin
-        s = sprint(show, reparam.new_ode)
-        s = join(map(line -> string(" "^2, line), split(rstrip(s, '\n'), "\n")), ",\n")
-        string("ode = @ODEmodel(\n", s, "\n)")
+function reparametrization_display_names(ode)
+    variables = gens(parent(ode))
+    time_dependent = Set(vcat(ode.x_vars, ode.u_vars, ode.y_vars))
+    names = map(variables) do var
+        original = string(var)
+        name = julia_name_key(var in time_dependent ? chopsuffix(original, "(t)") : original)
+        if name == "t" || all(==('_'), name) ||
+                Meta.parse(name * "'(t)"; raise = false) != :($(Symbol(name))'(t))
+            return nothing
+        end
+        return name
     end
 
-    println(out, "\n", "• Reparametrized ODE:\n")
-    println(out, ode_repr(reparam.new_ode), "\n")
+    reserved = Set(names)
+    used = Set{String}()
+    aliases = Dict{String, String}()
+    for (i, (var, name)) in enumerate(zip(variables, names))
+        if isnothing(name) || name in used
+            base = isnothing(name) ? "v$i" : name
+            name = base
+            suffix = 2
+            while name in reserved || name in used
+                name = string(base, "_", suffix)
+                suffix += 1
+            end
+        end
+        push!(used, name)
+        aliases[string(var)] = var in time_dependent ? name * "(t)" : name
+    end
+    return aliases
+end
 
-    is_new = [string(v) != string(f) for (v, f) in reparam.new_vars]
+function show_reparametrization(out, reparam)
+    ode = reparam.new_ode
+    aliases = reparametrization_display_names(ode)
+    display_ode = all(original == alias for (original, alias) in aliases) ?
+        ode : rename_variables(ode, aliases)
+    equations = split(rstrip(sprint(show, display_ode), '\n'), "\n")
+    println(out, "\n", "• Reparametrized ODE:\n")
+    println(out, "ode = @ODEmodel(\n  ", join(equations, ",\n  "), "\n)\n")
+
+    variables = gens(parent(ode))
+    is_new = [string(v) != string(reparam.new_vars[v]) for v in variables]
     println(out, "• Variable definitions ($(count(is_new)) new):\n")
-    for ((v, f), new) in zip(reparam.new_vars, is_new)
-        print(out, "  ", v, " := ", f)
+    for (v, new) in zip(variables, is_new)
+        print(out, "  ", aliases[string(v)], " := ", reparam.new_vars[v])
         new && printstyled(out, "  (new)"; color = :green)
         println(out)
     end
@@ -253,10 +288,10 @@ function show_reparametrization(out, reparam)
 
     if !isempty(reparam.implicit_relations)
         participants = mapreduce(vars, union, reparam.implicit_relations)
-        println(out, "• These variables are not independent:\n    $(join(map(string, participants), ", "))", "\n")
+        println(out, "• These variables are not independent:\n    $(join((aliases[string(v)] for v in participants), ", "))", "\n")
     end
 
-    println(out, "• For more info, run\n\njulia> @doc reparametrize_global\n")
+    return println(out, "• For more info, run\n\njulia> @doc reparametrize_global\n")
 end
 
 """
@@ -266,9 +301,12 @@ Finds a reparametrization of `ode` in terms of globally identifiabile functions.
 
 Returns a tuple (`new_ode`, `new_vars`, `implicit_relations`), such that:
 - `new_ode` is the reparametrized ODE system
-- `new_vars` is a mapping from the new variables to the original ones
+- `new_vars` is a `Dict` that maps the new variables to expressions in the original ones
 - `relations` is the array of implicit algebraic relations among `new_vars`.
   Usually, `relations` is empty.
+
+The printed model uses aliases when variable names need to be valid and distinct
+in `@ODEmodel` syntax.
 
 ## Options
 
@@ -283,7 +321,7 @@ The function accepts the following optional arguments.
 
 ## Example
 
-```jldoctest; setup = :(using Logging; Logging.disable_logging(Logging.Info);)
+```jldoctest; setup = :(using Logging, StructuralIdentifiability; StructuralIdentifiability.restart_logging(loglevel = Logging.Error))
 julia> using StructuralIdentifiability
 
 julia> ode = @ODEmodel(
@@ -292,7 +330,10 @@ julia> ode = @ODEmodel(
            y(t) = x1(t)
        );
 
-julia> new_ode, new_vars, relations = reparametrize_global(ode);
+julia> new_ode, new_vars, relations = reparametrize_global(ode; loglevel = Logging.Error);
+
+julia> length(new_ode.parameters)
+3
 ```
 
 Then, we have the following:
@@ -350,5 +391,5 @@ function _reparametrize_global(ode::ODE{P}; prob_threshold = 0.99, seed = 42, cm
     new_ode = ODE{P}(new_x_vars, new_y_vars, new_vector_field, new_outputs, new_inputs)
     reparam = (new_ode = new_ode, new_vars = new_vars, implicit_relations = implicit_relations)
     @info (show_reparametrization(stdout, reparam); "Done!")
-    reparam
+    return reparam
 end
