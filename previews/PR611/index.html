@@ -23,16 +23,16 @@ Pkg.add(&quot;StructuralIdentifiability&quot;)</code></pre><h2 id="Citation"><a 
 }</code></pre><h2 id="Feature-Summary"><a class="docs-heading-anchor" href="#Feature-Summary">Feature Summary</a><a id="Feature-Summary-1"></a><a class="docs-heading-anchor-permalink" href="#Feature-Summary" title="Permalink"></a></h2><p><code>StructuralIdentifiability.jl</code> can assess local and global identifiability of ODE models. In addition to these straightforward identifiability queries on individual parameters, the package can distinguish between single- and multi-experiment identifiability, and can compute identifiable functions of parameters and states.</p><h2 id="Feature-List"><a class="docs-heading-anchor" href="#Feature-List">Feature List</a><a id="Feature-List-1"></a><a class="docs-heading-anchor-permalink" href="#Feature-List" title="Permalink"></a></h2><ul><li>Local identifiability checks</li><li>Global identifiability checks</li><li>Identifiable functions of parameters and states (a.k.a. observation field)</li><li>Model reparametrization (experimental)</li></ul><h2 id="External-tutorials"><a class="docs-heading-anchor" href="#External-tutorials">External tutorials</a><a id="External-tutorials-1"></a><a class="docs-heading-anchor-permalink" href="#External-tutorials" title="Permalink"></a></h2><p>A <a href="https://arxiv.org/abs/2505.10517">tutorial paper</a> describes some of the functionality (identifiability assessment and finding identifiable functions) in the context of epidemiological modeling (tested with the version 0.5.15 of the package).</p><h2 id="Contributing"><a class="docs-heading-anchor" href="#Contributing">Contributing</a><a id="Contributing-1"></a><a class="docs-heading-anchor-permalink" href="#Contributing" title="Permalink"></a></h2><ul><li><p>Please refer to the <a href="https://github.com/SciML/ColPrac/blob/master/README.md">SciML ColPrac: Contributor&#39;s Guide on Collaborative Practices for Community Packages</a> for guidance on PRs, issues, and other matters relating to contributing to StructuralIdentifiability.</p></li><li><p>There are a few community forums:</p><ul><li>The #diffeq-bridged channel in the <a href="https://julialang.org/slack/">Julia Slack</a></li><li><a href="https://gitter.im/JuliaDiffEq/Lobby">JuliaDiffEq</a> on Gitter</li><li>On the Julia Discourse forums</li><li>See also <a href="https://sciml.ai/community/">SciML Community page</a></li></ul></li></ul><h2 id="Reproducibility"><a class="docs-heading-anchor" href="#Reproducibility">Reproducibility</a><a id="Reproducibility-1"></a><a class="docs-heading-anchor-permalink" href="#Reproducibility" title="Permalink"></a></h2><details><summary>The documentation of this SciML package was built using these direct dependencies,</summary><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr32"><span class="sgr1">Status</span></span> `~/_work/StructuralIdentifiability.jl/StructuralIdentifiability.jl/docs/Project.toml`
   <span class="sgr90">[6e4b80f9] </span>BenchmarkTools v1.8.0
   <span class="sgr90">[e30172f5] </span>Documenter v1.20.0
-  <span class="sgr90">[7771a370] </span>ModelingToolkitBase v1.86.5
+  <span class="sgr90">[7771a370] </span>ModelingToolkitBase v1.86.6
   <span class="sgr90">[220ca800] </span>StructuralIdentifiability v0.6.1 `~/_work/StructuralIdentifiability.jl/StructuralIdentifiability.jl`</code></pre></details><details><summary>and using this machine and Julia version.</summary><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Julia Version 1.13.6
 Commit e9123f2d814 (2026-12-28 16:20 UTC)
 Build Info:
   Official https://julialang.org release
 Platform Info:
   OS: Linux (x86_64-linux-gnu)
-  CPU: 192 × AMD EPYC 9455 48-Core Processor
+  CPU: 40 × Intel(R) Xeon(R) Silver 4114 CPU @ 2.20GHz
   WORD_SIZE: 64
-  LLVM: libLLVM-20.1.8 (ORCJIT, znver5)
+  LLVM: libLLVM-20.1.8 (ORCJIT, skylake-avx512)
   GC: Built with stock GC
 Threads: 1 default, 1 interactive, 1 GC (on 4 virtual cores)
 Environment:
@@ -120,26 +120,26 @@ Environment:
   <span class="sgr90">[ccbc3e58] </span>JumpProcesses v10.3.0
   <span class="sgr90">[ba0b0d4f] </span>Krylov v0.10.14
   <span class="sgr90">[2faa5264] </span>LHLFactorization v2.6.1
-  <span class="sgr90">[929cbde3] </span>LLVM v10.14.4
+  <span class="sgr90">[929cbde3] </span>LLVM v10.15.0
   <span class="sgr90">[b964fa9f] </span>LaTeXStrings v1.4.1
   <span class="sgr90">[0e77f7df] </span>LazilyInitializedFields v1.3.0
   <span class="sgr90">[21706172] </span>LazyJLLWrappers v1.2.8
   <span class="sgr90">[87fe0de2] </span>LineSearch v0.1.26
-  <span class="sgr90">[7ed4a6bd] </span>LinearSolve v5.26.11
+  <span class="sgr90">[7ed4a6bd] </span>LinearSolve v5.26.14
   <span class="sgr90">[2ab3a3ac] </span>LogExpFunctions v1.0.6
   <span class="sgr90">[e6f89c97] </span>LoggingExtras v1.3.0
   <span class="sgr90">[1914dd2f] </span>MacroTools v0.5.17
   <span class="sgr90">[d0879d2d] </span>MarkdownAST v0.1.3
   <span class="sgr90">[a3da1e36] </span>MatchMaker v1.3.4
   <span class="sgr90">[bb5d69b7] </span>MaybeInplace v0.1.10
-  <span class="sgr90">[7771a370] </span>ModelingToolkitBase v1.86.5
+  <span class="sgr90">[7771a370] </span>ModelingToolkitBase v1.86.6
   <span class="sgr90">[2e0e35c7] </span>Moshi v0.3.13
   <span class="sgr90">[46d2c3a1] </span>MuladdMacro v0.2.9
   <span class="sgr90">[102ac46a] </span>MultivariatePolynomials v0.6.7
   <span class="sgr90">[d8a4904e] </span>MutableArithmetics v1.9.5
   <span class="sgr90">[77ba4419] </span>NaNMath v1.2.0
   <span class="sgr90">[2edaba10] </span>Nemo v0.58.0
-  <span class="sgr90">[be0214bd] </span>NonlinearSolveBase v2.59.6
+  <span class="sgr90">[be0214bd] </span>NonlinearSolveBase v2.60.0
   <span class="sgr90">[5959db7a] </span>NonlinearSolveFirstOrder v2.11.5
   <span class="sgr90">[6fe1bfb0] </span>OffsetArrays v1.18.0
   <span class="sgr90">[bac558e1] </span>OrderedCollections v2.0.3
@@ -166,7 +166,7 @@ Environment:
   <span class="sgr90">[9fe22ead] </span>RespecializeParams v1.3.1
   <span class="sgr90">[7e49a35a] </span>RuntimeGeneratedFunctions v0.5.29
   <span class="sgr90">[9dfe8606] </span>SCCNonlinearSolve v1.17.3
-  <span class="sgr90">[0bca4576] </span>SciMLBase v3.63.11
+  <span class="sgr90">[0bca4576] </span>SciMLBase v3.64.0
   <span class="sgr90">[19f34311] </span>SciMLJacobianOperators v0.1.21
   <span class="sgr90">[a6db7da4] </span>SciMLLogging v2.1.2
   <span class="sgr90">[c0aeaf25] </span>SciMLOperators v1.32.1
@@ -190,7 +190,7 @@ Environment:
   <span class="sgr90">[220ca800] </span>StructuralIdentifiability v0.6.1 `~/_work/StructuralIdentifiability.jl/StructuralIdentifiability.jl`
   <span class="sgr90">[2efcf032] </span>SymbolicIndexingInterface v0.3.63
   <span class="sgr90">[19f23fe9] </span>SymbolicLimits v1.3.7
-  <span class="sgr90">[d1185830] </span>SymbolicUtils v4.60.0
+  <span class="sgr90">[d1185830] </span>SymbolicUtils v4.61.0
   <span class="sgr90">[0c5d862f] </span>Symbolics v7.56.4
   <span class="sgr90">[3783bdb8] </span>TableTraits v1.0.1
   <span class="sgr90">[bd369af6] </span>Tables v1.14.0
@@ -266,4 +266,4 @@ Environment:
   <span class="sgr90">[3f19e933] </span>p7zip_jll v17.8.5+0
 <span class="sgr36"><span class="sgr1">Info</span></span> Packages marked with <span class="sgr33">⌅</span> have new versions available but compatibility constraints restrict them from upgrading. To see why use `status --outdated -m`</code></pre></details>You can also download the 
 <a href="">manifest</a> file and the
-<a href="">project</a> file.</article><nav class="docs-footer"><a class="docs-footer-nextpage" href="tutorials/creating_ode/">Creating ODE System »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 29 December 2026 21:39">Tuesday 29 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+<a href="">project</a> file.</article><nav class="docs-footer"><a class="docs-footer-nextpage" href="tutorials/creating_ode/">Creating ODE System »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 30 December 2026 21:09">Wednesday 30 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
