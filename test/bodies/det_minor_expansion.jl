@@ -10,4 +10,21 @@ if GROUP == "All" || GROUP == "Core"
             end
         end
     end
+
+    @testset "Common polynomial factor in a matrix row" begin
+        R, vars = Nemo.polynomial_ring(Nemo.QQ, ["x$i" for i in 1:8])
+        x, y, z = vars[1:3]
+        shared = x^2 * y^2 * (x + y)^3
+        a, b = 6 * y^3, x^3 * (2 * x + 3 * y)
+
+        _, factors = StructuralIdentifiability.simplify_matrix(
+            Nemo.matrix(R, [a * shared b * shared])
+        )
+        @test first(factors) == shared
+
+        primitive = a * z + b
+        monic(p) = divexact(p, leading_coefficient(p))
+        @test Set(monic.(StructuralIdentifiability.fast_factor(shared * primitive))) ==
+            Set(monic.([x, y, x + y, primitive]))
+    end
 end

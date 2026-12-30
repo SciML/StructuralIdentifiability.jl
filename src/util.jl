@@ -1,26 +1,5 @@
 # ------------------------------------------------------------------------------
 
-function append_at_index(vec::Vector{T}, idx::Integer, val::T) where {T}
-    # NOTE: could also just use insert!
-    @assert (idx == 1) || (idx == length(vec) + 1)
-    return if idx == 1
-        vcat(val, vec)
-    else
-        vcat(vec, val)
-    end
-end
-
-function cut_at_index(vec::Vector{T}, idx::Integer) where {T}
-    @assert (idx == 1) || (idx == length(vec))
-    return if idx == 1
-        vec[2:end]
-    else
-        vec[1:(end - 1)]
-    end
-end
-
-# ------------------------------------------------------------------------------
-
 function simplify_frac(numer::P, denom::P) where {P <: MPolyRingElem}
     gcd_sub = gcd(numer, denom)
     sub_numer = divexact(numer, gcd_sub)
@@ -85,21 +64,6 @@ function homogenize(fs)
         push!(Fs, new_f)
     end
     return Fs
-end
-
-function dehomogenize(Fs)
-    ring = parent(Fs[1])
-    newring, dehom_vars = polynomial_ring(
-        base_ring(ring),
-        map(string, gens(ring)[2:end]),
-        internal_ordering = internal_ordering(ring),
-    )
-    fs = empty(Fs)
-    for F in Fs
-        f = evaluate(F, vcat(one(newring), dehom_vars))
-        push!(fs, f)
-    end
-    return fs
 end
 
 # ------------------------------------------------------------------------------
