@@ -28,5 +28,5 @@ if GROUP == "All" || GROUP == "Core"
             Set(monic.([x, y, x + y, primitive]))
     end
 else
-    @test false "This test must run in the Core group"
+    @test false
 end

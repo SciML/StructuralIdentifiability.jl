@@ -44,5 +44,5 @@ if GROUP == "All" || GROUP == "Core"
         )
     end
 else
-    @test false "This test must run in the Core group"
+    @test false
 end

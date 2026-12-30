@@ -117,5 +117,5 @@ if GROUP == "All" || GROUP == "Core"
         @test merged == lie_ders_sol
     end
 else
-    @test false "This test must run in the Core group"
+    @test false
 end
