@@ -116,4 +116,6 @@ if GROUP == "All" || GROUP == "Core"
         merged = merge(diff_sol, diff_y)
         @test merged == lie_ders_sol
     end
+else
+    @test false "This test must run in the Core group"
 end

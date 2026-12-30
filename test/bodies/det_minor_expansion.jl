@@ -27,4 +27,6 @@ if GROUP == "All" || GROUP == "Core"
         @test Set(monic.(StructuralIdentifiability.fast_factor(shared * primitive))) ==
             Set(monic.([x, y, x + y, primitive]))
     end
+else
+    @test false "This test must run in the Core group"
 end

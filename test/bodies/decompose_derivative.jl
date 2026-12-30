@@ -13,4 +13,6 @@ if GROUP == "All" || GROUP == "Core"
             @test decompose_derivative(c[1], c[2]) == c[3]
         end
     end
+else
+    @test false "This test must run in the Core group"
 end
