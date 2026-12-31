@@ -1,6 +1,6 @@
 include(joinpath(@__DIR__, "..", "shared", "test_setup.jl"))
 
-if GROUP == "All" || GROUP == "Core"
+if GROUP in ("All", "Core", "Everything")
     @testset "Computing common ring for the PB-reduction" begin
         ode = @ODEmodel(x1'(t) = x2(t), x2'(t) = a * x1(t), y(t) = x1(t))
         ioeqs = find_ioequations(ode)

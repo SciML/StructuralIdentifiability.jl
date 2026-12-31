@@ -1,6 +1,6 @@
 include(joinpath(@__DIR__, "..", "shared", "test_setup.jl"))
 
-if GROUP == "All" || GROUP == "Core"
+if GROUP in ("All", "Core", "Everything")
     @testset "Determinant by minor expansion" begin
         for d in 1:5
             for testcase in 1:10
