@@ -276,6 +276,14 @@ cases = [
 end
 
 @testset "Replay the reparametrized ODE" begin
+    function replay_reparametrization(reparam)
+        report = sprint(StructuralIdentifiability.show_reparametrization, reparam)
+        code = match(r"(?ms)^ode = .*?(?=^• Variable definitions:)", report).match
+        sandbox = Module(gensym())
+        Core.eval(sandbox, :(using StructuralIdentifiability))
+        return Base.include_string(sandbox, code)
+    end
+
     source = @ODEmodel(x'(t) = a * x(t) + u(t), y(t) = x(t))
     @testset "Renaming $names" for names in (
             Dict("u(t)" => "u"),
@@ -290,14 +298,42 @@ end
         @test string(only(new_ode.x_vars)) == get(names, "x(t)", "x(t)")
         @test string(only(new_ode.y_vars)) == get(names, "y(t)", "y(t)")
 
-        report = sprint(StructuralIdentifiability.show_reparametrization, reparam)
-        code = match(r"(?ms)^ode = @ODEmodel\(.*?^\)", report).match
-        replayed = Core.eval(@__MODULE__, Meta.parse(code))
+        replayed = replay_reparametrization(reparam)
         @test map(length, (replayed.x_vars, replayed.y_vars, replayed.u_vars, replayed.parameters)) ==
             (1, 1, 1, 1)
         x, u, a = only(replayed.x_vars), only(replayed.u_vars), only(replayed.parameters)
         @test only(values(replayed.x_equations)) == a * x + u
         @test only(values(replayed.y_equations)) == x
+    end
+
+    @testset "Unused input" begin
+        source = @ODEmodel(x'(t) = x(t) + gain * u(t), y(t) = x(t))
+        ode = set_parameter_values(source, Dict(only(source.parameters) => 0))
+        reparam = reparametrize_global(ode; loglevel = Logging.Error)
+        replayed = replay_reparametrization(reparam)
+        @test string.(replayed.u_vars) == string.(reparam.new_ode.u_vars) == ["u(t)"]
+        @test isempty(replayed.parameters)
+        @test only(values(replayed.x_equations)) == only(replayed.x_vars)
+        @test only(values(replayed.y_equations)) == only(replayed.x_vars)
+    end
+
+    @testset "Input order" begin
+        source = @ODEmodel(x'(t) = 2 * u(t) + 3 * v(t) + 4 * w(t), y(t) = x(t))
+        for (ordered_inputs, names, derivative) in (
+                ([w, v, u], ["z(t)", "aaa(t)", "v4(t)"], 4),
+                ([u, w, v], ["v4(t)", "z(t)", "aaa(t)"], 2),
+            )
+            ode = ODE{eltype(ordered_inputs)}(
+                source.x_vars, source.y_vars, source.x_equations, source.y_equations,
+                ordered_inputs,
+            )
+            ode = rename_variables(ode, Dict("w(t)" => "z", "v(t)" => "aaa", "u(t)" => "v4"))
+            reparam = reparametrize_global(ode; loglevel = Logging.Error)
+            replayed = replay_reparametrization(reparam)
+            @test string.(replayed.u_vars) == names
+            input_values = Dict(replayed.u_vars .=> [Nemo.QQ(1), Nemo.QQ(0), Nemo.QQ(0)])
+            @test eval_at_dict(only(values(replayed.x_equations)), input_values) == derivative
+        end
     end
 end
 

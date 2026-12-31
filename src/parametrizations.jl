@@ -226,7 +226,24 @@ function show_reparametrization(out, reparam)
     aliases = reparametrization_display_names(ode)
     display_ode = rename_variables(ode, aliases)
     equations = split(rstrip(sprint(show, display_ode), '\n'), "\n")
-    println(out, "\n• Reparametrized ODE:\n\node = @ODEmodel(\n  ", join(equations, ",\n  "), "\n)\n")
+    if !isempty(display_ode.u_vars)
+        right_hand_sides = Iterators.flatten((values(display_ode.x_equations), values(display_ode.y_equations)))
+        used_vars = Iterators.flatten(vars(rhs) for rhs in right_hand_sides)
+        for u in setdiff(display_ode.u_vars, used_vars)
+            equations[1] *= " + 0 * $u"
+        end
+    end
+
+    println(out, "\n• Reparametrized ODE:\n")
+    if length(display_ode.u_vars) > 1
+        reserved = Set(chopsuffix(name, "(t)") for name in values(aliases))
+        model = fresh_name("model", (), reserved)
+        input_names = [chopsuffix(string(u), "(t)") for u in display_ode.u_vars]
+        println(out, "ode = let\n  $model = @ODEmodel(\n    ", join(equations, ",\n    "), "\n  )")
+        println(out, "  $model.u_vars .= [", join(input_names, ", "), "]\n  $model\nend\n")
+    else
+        println(out, "ode = @ODEmodel(\n  ", join(equations, ",\n  "), "\n)\n")
+    end
 
     println(out, "• Variable definitions:\n")
     for v in gens(parent(ode))
@@ -247,7 +264,8 @@ end
     reparametrize_global(ode, options...)
 
 Finds a reparametrization of `ode` in terms of globally identifiabile functions.
-The printed `@ODEmodel` uses aliases for invalid or conflicting names.
+The printed model uses aliases for invalid or conflicting names and preserves
+the declared inputs and their order, including inputs absent from the equations.
 
 Returns a tuple (`new_ode`, `new_vars`, `implicit_relations`), such that:
 - `new_ode` is the reparametrized ODE system
