@@ -31,7 +31,7 @@ This function takes the following optional arguments:
 
 ## Example
 
-```jldoctest; setup = :(using Logging; Logging.disable_logging(Logging.Info);)
+```jldoctest; setup = :(using Logging, StructuralIdentifiability; StructuralIdentifiability.restart_logging(loglevel = Logging.Error))
 julia> using StructuralIdentifiability
   
 julia> ode = @ODEmodel(
