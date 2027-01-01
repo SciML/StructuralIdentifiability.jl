@@ -1,11 +1,85 @@
 [Core]
 versions = ["1", "lts", "pre"]
 
-["Core 32-bit"]
-group = "Core"
+# 32-bit Julia has a hard 1.5 GiB heap limit, and on Julia 1.11+ the live heap grows
+# with every `Groebner.groebner_apply!` call on the specialized mod-p systems. The old
+# single 32-bit `Core` job therefore thrashed in the garbage collector. These groups
+# run the same `Core` tests in separate processes (see the folders of the same names;
+# `Core32Files` has every top-level file but identifiable_functions.jl and
+# paradigm_shift.jl, the Core32Ident* and Core32EAIHRD* groups split
+# identifiable_functions.jl by test case). `in_all = false` keeps `All` from
+# running them a second time.
+[Core32Files]
 versions = ["1"]
 os = ["ubuntu-latest"]
 arch = "x86"
+in_all = false
+
+[Core32Paradigm]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32Ident]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32Ident14]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32Ident19None]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32Ident19Lazy]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32Ident19Full]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32EAIHRDWeakNone]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32EAIHRDWeakLazy]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32EAIHRDWeakFull]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32EAIHRDStandardNoneLazy]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
+
+[Core32EAIHRDStandardFull]
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+in_all = false
 
 [QA]
 versions = ["lts", "1"]

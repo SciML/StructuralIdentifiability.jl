@@ -1,6 +1,6 @@
 include(joinpath(@__DIR__, "..", "shared", "test_setup.jl"))
 
-if GROUP == "All" || GROUP == "Core"
+if GROUP in ("All", "Core", "Everything")
     @testset "Decomposing derivative" begin
         cases = [
             ["yy_11", ["y", "yy", "yy_"], ("yy", 11)],
@@ -13,4 +13,6 @@ if GROUP == "All" || GROUP == "Core"
             @test decompose_derivative(c[1], c[2]) == c[3]
         end
     end
+else
+    @test false
 end

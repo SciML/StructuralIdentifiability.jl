@@ -1,6 +1,6 @@
 include(joinpath(@__DIR__, "..", "shared", "test_setup.jl"))
 
-if GROUP == "All" || GROUP == "Core"
+if GROUP in ("All", "Core", "Everything")
     @testset "Computing variations around a sequence solution" begin
         # Computing sensitivities directly be explicitly writing down Lie derivatives
         function use_lie_derivatives(
@@ -116,4 +116,6 @@ if GROUP == "All" || GROUP == "Core"
         merged = merge(diff_sol, diff_y)
         @test merged == lie_ders_sol
     end
+else
+    @test false
 end

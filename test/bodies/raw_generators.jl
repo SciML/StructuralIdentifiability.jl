@@ -30,7 +30,10 @@ import Groebner
     rff = RationalFunctionField(id_funcs)
 
     # Part 1: mod p and specialized
-    p = Nemo.Native.GF(2^62 + 135)
+    # `2^62 + 135` is a literal `Int` only on 64-bit; on 32-bit it wraps around to 135.
+    # Build the same prime from a `ZZ`, using the word-size field when it fits as before.
+    prime = ZZ(2)^62 + 135
+    p = Nemo.Native.GF(fits(Int, prime) ? Int(prime) : prime)
     StructuralIdentifiability.ParamPunPam.reduce_mod_p!(rff.oms, p)
     point = rand(
         p,
